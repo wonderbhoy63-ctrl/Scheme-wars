@@ -387,16 +387,16 @@ static func _runway_markings(root: Node3D, runways: Array) -> void:
 		var xf: Array = []
 		var d := 60.0
 		while d < length - 60.0:
-			xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(0.9, 1, 30)), a + dir * d))
+			xf.append(Transform3D((Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(0.9, 1, 30))), a + dir * d))
 			d += 50.0
 		for e in [0.0, 1.0]:
 			var end: Vector3 = a + dir * (8.0 if e == 0.0 else length - 8.0)
 			for k in range(-6, 7):
 				if k == 0:
 					continue
-				xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(1.8, 1, 30)), end + dir * (15.0 if e == 0.0 else -15.0) + side * (k * 3.0)))
+				xf.append(Transform3D((Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(1.8, 1, 30))), end + dir * (15.0 if e == 0.0 else -15.0) + side * (k * 3.0)))
 		for sgn in [-1.0, 1.0]:
-			xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(0.9, 1, length)), (a + b) * 0.5 + side * sgn * 21.5))
+			xf.append(Transform3D((Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(0.9, 1, length))), (a + b) * 0.5 + side * sgn * 21.5))
 		mm.instance_count = xf.size()
 		for i in xf.size():
 			mm.set_instance_transform(i, xf[i])

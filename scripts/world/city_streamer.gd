@@ -898,6 +898,7 @@ func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 	var bcols: Array = []
 	var glass: Array = []
 	var gcols: Array = []
+	var placed: Array = []
 	for sh in d.shops:
 		var x := float(sh[0]) * 0.1
 		var z := float(sh[1]) * 0.1
@@ -918,9 +919,38 @@ func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 		(rec.shop_pts as Array).append([origin + Vector3(x, 0, z) + out * 1.2, kid, nm, out])
 		var w := clampf(nm.length() * 0.34 + 1.2, 3.0, 8.0)
 		var c := Vector3(x, 3.5, z) + out * 0.12
-		boards.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(w, 0.85, 0.18)), c))
+		# Two shops in one unit: slide the second along the frontage, or
+		# skip its sign if there's no room (it can still be walked into).
+		var along := Vector3(cos(yaw), 0, -sin(yaw))
+		var clash := false
+		for q in placed:
+			if str(q[2]) == nm and (c - (q[0] as Vector3)).length() < 40.0:
+				clash = true
+				break
+		if clash:
+			continue
+		for q in placed:
+			var dq: Vector3 = c - (q[0] as Vector3)
+			if absf(dq.dot(out)) < 1.5 and absf(dq.dot(along)) < (w + float(q[1])) * 0.5 + 0.2:
+				clash = true
+				break
+		if clash:
+			var moved := c + along * (w + 0.5)
+			clash = false
+			for q in placed:
+				var dq: Vector3 = moved - (q[0] as Vector3)
+				if absf(dq.dot(out)) < 1.5 and absf(dq.dot(along)) < (w + float(q[1])) * 0.5 + 0.2:
+					clash = true
+					break
+			if clash:
+				continue
+			c = moved
+			x = c.x
+			z = c.z
+		placed.append([c, w, nm])
+		boards.append(Transform3D((Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(w, 0.85, 0.18))), c))
 		bcols.append(col)
-		glass.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(w - 0.4, 2.2, 0.08)), Vector3(x, 1.55, z) + out * 0.06))
+		glass.append(Transform3D((Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(w - 0.4, 2.2, 0.08))), Vector3(x, 1.55, z) + out * 0.06))
 		gcols.append(col)
 		var lbl := Label3D.new()
 		lbl.text = nm
@@ -999,7 +1029,7 @@ class _PropBatch:
 	var colors: Array = []
 
 	func add(center: Vector3, size: Vector3, col: Color, yaw: float) -> void:
-		xforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(size), center))
+		xforms.append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), center))
 		colors.append(col)
 
 
