@@ -46,6 +46,7 @@ func _build(color: Color) -> void:
 	l3.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l3.no_depth_test = true
 	l3.position.y = 6.8
+	l3.visibility_range_end = 160.0
 	add_child(l3)
 	var light := OmniLight3D.new()
 	light.light_color = color

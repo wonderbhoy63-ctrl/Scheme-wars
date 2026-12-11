@@ -159,12 +159,40 @@ void fragment() {
 				// Residential: windows plus a close entrance every ~14 m.
 				vec2 gfc = vec2(u / 3.6, v / 3.4);
 				vec2 gff = fract(gfc);
-				float gwin = box(gff, vec2(0.3, 0.3), vec2(0.7, 0.85)) * step(v, 3.4);
-				float close = step(0.38, fract(u / 14.4)) * step(fract(u / 14.4), 0.5) * step(v, 2.9);
-				vec3 g = mix(stone, vec3(0.04, 0.05, 0.05), gwin * 0.9);
-				g = mix(g, vec3(0.05, 0.04, 0.035), close);
+				vec2 gid = floor(gfc);
+				float cu = fract(u / 14.4);
+				float close_zone = step(0.36, cu) * step(cu, 0.52);
+				float gwin = box(gff, vec2(0.3, 0.3), vec2(0.7, 0.85)) * step(v, 3.4) * (1.0 - close_zone);
+				float gsill = box(gff, vec2(0.27, 0.25), vec2(0.73, 0.3)) * step(v, 3.4) * (1.0 - close_zone);
+				// Sash frame with a meeting rail and a centre bar.
+				float gx = (gff.x - 0.3) / 0.4;
+				float gy = (gff.y - 0.3) / 0.55;
+				float gframe = 1.0 - box(vec2(gx, gy), vec2(0.07, 0.06), vec2(0.93, 0.94));
+				gframe = max(gframe, box(vec2(gx, gy), vec2(0.0, 0.47), vec2(1.0, 0.53)));
+				gframe = max(gframe, box(vec2(gx, gy), vec2(0.48, 0.0), vec2(0.52, 1.0)));
+				float gr = hash(gid + vec2(face * 3.0, 5.0));
+				vec3 net = mix(vec3(0.8, 0.78, 0.72), vec3(0.45, 0.15, 0.12), step(0.7, gr));
+				float nets = step(0.35, gr) * step(gy, 0.5);
+				vec3 gglass = mix(vec3(0.04, 0.05, 0.06), net * 0.55, nets);
+				vec3 gw = mix(gglass, vec3(0.88, 0.87, 0.82), gframe * lod);
+				// Close entrance: stone surround, arched fanlight, a dark painted door.
+				float cl = (cu - 0.36) / 0.16;
+				float door_box = box(vec2(cl, v), vec2(0.12, 0.0), vec2(0.88, 2.45));
+				float fan = box(vec2(cl, v), vec2(0.12, 2.5), vec2(0.88, 2.95));
+				float surround = box(vec2(cl, v), vec2(0.0, 0.0), vec2(1.0, 3.15)) * (1.0 - door_box) * (1.0 - fan);
+				vec3 door_col = mix(vec3(0.08, 0.14, 0.1), vec3(0.32, 0.06, 0.05), step(0.5, hash(vec2(floor(u / 14.4), face + 2.0))));
+				float panel = box(vec2(cl, v), vec2(0.22, 0.25), vec2(0.78, 1.1)) + box(vec2(cl, v), vec2(0.22, 1.35), vec2(0.78, 2.3));
+				door_col *= 1.0 - (1.0 - clamp(panel, 0.0, 1.0)) * 0.3;
+				vec3 g = mix(stone, stone * 1.15 + 0.03, gsill * lod);
+				g = mix(g, gw, gwin);
+				g = mix(g, stone * 1.2 + 0.04, surround * close_zone * lod);
+				g = mix(g, door_col, door_box * close_zone);
+				g = mix(g, vec3(0.05, 0.05, 0.04), fan * close_zone);
 				albedo = mix(albedo, g, gf);
-				emit += gf * close * night * vec3(1.0, 0.85, 0.6) * 0.35;
+				rough = mix(rough, mix(0.08, 0.6, gframe), gwin * gf);
+				spec = mix(spec, 0.65, gwin * (1.0 - gframe) * gf);
+				float glit = step(0.65, gr) * gwin * (1.0 - gframe);
+				emit += gf * (fan * close_zone * vec3(1.0, 0.85, 0.6) * 0.9 + glit * vec3(1.0, 0.72, 0.42) * 0.7) * night;
 			}
 			// Cornice line just under the roof and a string course above the shops.
 			float string_course = step(3.5, v) * step(v, 3.75);

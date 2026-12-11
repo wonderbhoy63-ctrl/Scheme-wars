@@ -162,6 +162,19 @@ const BANTER := [
 	["Is it aye this windy or is that just you?", "Haha, get it up ye."],
 	["Whit's the story, Jackanory?", "Nae story. Just skint."],
 ]
+## Replies to "hiya" by who you're talking to.
+const GREET_KIND := {
+	"ned": ["Whit you lookin' at?", "Gie's a fag an' ah'll tell ye.", "Mon the Bankie Young Team, ya dancer."],
+	"goth": ["Hi. The sun's oot. Ah'm no' happy aboot it.", "Darkness and that. Ye know how it is.", "Ah'm only here 'cause ma eyeliner's dried oot."],
+	"granny": ["Oh hello son. Ye've got a lovely beard. Ma Jimmy had a beard.", "Mind yer manners an' ah'll mind mine.", "Ye'll have had yer tea?"],
+	"clovers": ["Hail hail! Ye goin' the gemme?", "Awright big man. Whit a season, eh?"],
+	"sevco": ["Ye're no' wan o' them, are ye?", "Awright. Mind, it's a match day."],
+	"police": ["Movin' along, sir. Nothin' tae see here.", "Evenin'. Behave yersel', mind.", "Ah've got ma eye on you, Reid."],
+	"track_safe": ["Awright Mick! Ye on shift the day?", "Here, Mick, mind the 17:42's runnin' late again.", "Big man! Station's been mental the day."],
+	"worker": ["Cannae stop, ah'm on ma break.", "Ah'm meant tae be fixin' that road. It can wait.", "Ye no' workin' the day? Lucky bastard."],
+	"student": ["Hiya! Sorry, ah'm English Lit. Ah've got a seminar.", "Is it aye this wet?", "Know anywhere cheap for a pint?"],
+	"stag": ["WAHEY! Big man! Ye comin' wi' us?", "Ah'm gettin' married on Saturday an' ah cannae feel ma face!"],
+}
 const BANTER_ANGRY := ["Ye want a square go? Eh?", "Say that again. Go on.", "Right. That's it."]
 const THANKS := ["Aw, cheers big man! Ye're a gent.", "A fiver? Ah'll get masel a sausage roll. Ta!", "Ye're too good tae me. Ah'll no' forget this."]
 const ROB_GIVE := ["Awright! Awright! Take it!", "Please, it's aw ah've got!", "Ye're a disgrace, so ye are!"]
@@ -188,7 +201,10 @@ func _talk_choice(i: int) -> void:
 		0:
 			var g: Array = GREET[_rng.randi() % GREET.size()]
 			Game.hud.say(g[0], g[1], 2.0)
-			Game.hud.say(who, GREET_BACK[_rng.randi() % GREET_BACK.size()], 2.5)
+			var pool: Array = GREET_KIND.get(npc.kind, GREET_BACK)
+			if _rng.randf() < 0.25:
+				pool = GREET_BACK
+			Game.hud.say(who, str(pool[_rng.randi() % pool.size()]), 2.5)
 			if Game.behaviour:
 				Game.behaviour.add(0.5, "")
 		1:

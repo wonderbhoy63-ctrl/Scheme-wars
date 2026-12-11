@@ -51,7 +51,10 @@ func _process(dt: float) -> void:
 			d.queue_free()
 			v.queue_free()
 			cars.remove_at(i)
-	if cars.size() < target_count():
+	var deficit := target_count() - cars.size()
+	# Catch up fast after loading or a teleport, then trickle.
+	var n_spawn: int = clampi(deficit / 4, 1, 4) if deficit > 0 else 0
+	for k in n_spawn:
 		_spawn_one(pp)
 
 

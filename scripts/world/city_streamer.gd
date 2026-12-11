@@ -777,7 +777,18 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 			var b := Basis(Vector3.UP, yaw)
 			var right := b * Vector3(1, 0, 0)
 			var back := p + right * 1.0
-			props.add(back + Vector3(0, 1.25, 0), Vector3(0.06, 2.3, 3.6), Color(0.55, 0.65, 0.7), yaw)
+			# Framed glass back: tinted panes, aluminium rails and posts.
+			props.add(back + Vector3(0, 1.3, 0) + b * Vector3(0, 0, -0.45), Vector3(0.03, 1.9, 2.6), Color(0.2, 0.26, 0.3), yaw)
+			props.add(back + Vector3(0, 0.22, 0), Vector3(0.08, 0.06, 3.7), Color(0.6, 0.62, 0.64), yaw)
+			props.add(back + Vector3(0, 2.28, 0), Vector3(0.08, 0.06, 3.7), Color(0.6, 0.62, 0.64), yaw)
+			for zz in [-1.82, -0.45, 0.92, 1.82]:
+				props.add(back + Vector3(0, 1.25, 0) + b * Vector3(0, 0, zz), Vector3(0.08, 2.5, 0.08), Color(0.55, 0.57, 0.6), yaw)
+			# Lit advert at one end and a timetable case.
+			var ad_cols := [Color(0.95, 0.45, 0.1), Color(0.55, 0.2, 0.7), Color(0.1, 0.6, 0.35), Color(0.85, 0.1, 0.15)]
+			props.add(back + Vector3(0, 1.3, 0) + b * Vector3(0, 0, 1.37), Vector3(0.1, 1.8, 0.86), ad_cols[(i / 3) % 4], yaw)
+			props.add(back + Vector3(0, 1.5, 0) + b * Vector3(0, 0, -1.2) + right * -0.05, Vector3(0.04, 0.5, 0.35), Color(0.9, 0.9, 0.85), yaw)
+			# Side screen.
+			props.add(p + right * 0.45 + b * Vector3(0, 0, -1.8) + Vector3(0, 1.3, 0), Vector3(1.0, 1.9, 0.03), Color(0.2, 0.26, 0.3), yaw)
 			props.add(p + right * 0.3 + Vector3(0, 2.5, 0), Vector3(1.6, 0.1, 3.8), Color(0.2, 0.22, 0.25), yaw)
 			props.add(p + right * 0.6 + Vector3(0, 0.45, 0), Vector3(0.35, 0.08, 2.4), Color(0.25, 0.27, 0.3), yaw)
 			props.add(p + b * Vector3(0, 0, 2.6) + Vector3(0, 1.4, 0), Vector3(0.08, 2.8, 0.08), Color(0.3, 0.3, 0.32), yaw)

@@ -53,6 +53,8 @@ static func _box(parent: Node3D, center: Vector3, size: Vector3, mat: Material, 
 
 
 static func _beam(parent: Node3D, a: Vector3, b: Vector3, thick: float, mat: Material) -> void:
+	if a.distance_to(b) < 0.02:
+		return
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(thick, thick, a.distance_to(b))
