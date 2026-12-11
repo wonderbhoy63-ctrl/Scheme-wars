@@ -7,7 +7,22 @@ extends RefCounted
 const VIS_RANGE := 260.0
 
 
+## Materials are shared between vehicles (same colour and finish = same
+## material), so the phone can batch them. Use _m_unique for one you change at
+## runtime (brake lights).
+static var _mat_cache := {}
+
+
 static func _m(color: Color, metallic := 0.0, rough := 0.8, emission := 0.0) -> StandardMaterial3D:
+	var key := "%s|%.2f|%.2f|%.2f" % [color.to_html(), metallic, rough, emission]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := _m_unique(color, metallic, rough, emission)
+	_mat_cache[key] = m
+	return m
+
+
+static func _m_unique(color: Color, metallic := 0.0, rough := 0.8, emission := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.metallic = metallic
@@ -80,6 +95,168 @@ static func _taper(parent: Node3D, bottom: Vector2, top: Vector2, height: float,
 	return mi
 
 
+## Extrudes a side profile (points are (z, y), any winding) across the car into
+## a solid with bevelled, smooth-shaded edges and sides that lean in towards the
+## top ("tumblehome"). Faces are sorted into three materials: sides, the top
+## run of the profile (roof / bonnet) plus the bevels, and the rest ("glass").
+static func _profile(parent: Node3D, prof: PackedVector2Array, hw: float, tuck: float, bevel: float, side_mat: Material, top_mat: Material, glass_mat: Material) -> MeshInstance3D:
+	var n := prof.size()
+	var area := 0.0
+	for i in n:
+		var a := prof[i]
+		var b := prof[(i + 1) % n]
+		area += a.x * b.y - b.x * a.y
+	if area < 0.0:
+		prof.reverse()
+	var ymin := INF
+	var ymax := -INF
+	for p in prof:
+		ymin = minf(ymin, p.y)
+		ymax = maxf(ymax, p.y)
+	# Outward normals for each edge and each vertex (CCW in (z, y)).
+	var en: Array[Vector2] = []
+	for i in n:
+		var d := (prof[(i + 1) % n] - prof[i]).normalized()
+		en.append(Vector2(d.y, -d.x))
+	var vn: Array[Vector2] = []
+	for i in n:
+		vn.append((en[i] + en[(i - 1 + n) % n]).normalized())
+	var inner := PackedVector2Array()
+	for i in n:
+		inner.append(prof[i] - vn[i] * bevel)
+	var groups := {}
+	var add := func(mat: Material, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3) -> void:
+		if not groups.has(mat):
+			var st0 := SurfaceTool.new()
+			st0.begin(Mesh.PRIMITIVE_TRIANGLES)
+			groups[mat] = st0
+		var st: SurfaceTool = groups[mat]
+		# Godot's front face is clockwise: the cross product points inward.
+		if (b - a).cross(c - a).dot(na + nb + nc) > 0.0:
+			var t := b
+			b = c
+			c = t
+			var tn := nb
+			nb = nc
+			nc = tn
+		st.set_normal(na)
+		st.add_vertex(a)
+		st.set_normal(nb)
+		st.add_vertex(b)
+		st.set_normal(nc)
+		st.add_vertex(c)
+	var span := maxf(ymax - ymin, 0.01)
+	var xw := func(y: float) -> float:
+		return hw - tuck * clampf((y - ymin) / span, 0.0, 1.0)
+	var v3 := func(x: float, p: Vector2) -> Vector3:
+		return Vector3(x, p.y, p.x)
+	var tri := Geometry2D.triangulate_polygon(inner)
+	for sx in [-1.0, 1.0]:
+		var sn := Vector3(sx, 0, 0)
+		for k in range(0, tri.size(), 3):
+			var q0 := inner[tri[k]]
+			var q1 := inner[tri[k + 1]]
+			var q2 := inner[tri[k + 2]]
+			add.call(side_mat, v3.call(sx * xw.call(q0.y), q0), v3.call(sx * xw.call(q1.y), q1), v3.call(sx * xw.call(q2.y), q2), sn, sn, sn)
+	for i in n:
+		var j := (i + 1) % n
+		var pi := prof[i]
+		var pj := prof[j]
+		var ni := Vector3(0, vn[i].y, vn[i].x)
+		var nj := Vector3(0, vn[j].y, vn[j].x)
+		var mat: Material = top_mat if en[i].y > 0.75 or en[i].y < -0.75 else glass_mat
+		var ai: Vector3 = v3.call(-(xw.call(pi.y) - bevel), pi)
+		var bi: Vector3 = v3.call(xw.call(pi.y) - bevel, pi)
+		var aj: Vector3 = v3.call(-(xw.call(pj.y) - bevel), pj)
+		var bj: Vector3 = v3.call(xw.call(pj.y) - bevel, pj)
+		add.call(mat, ai, bi, bj, ni, ni, nj)
+		add.call(mat, ai, bj, aj, ni, nj, nj)
+		# Bevels on both sides.
+		for sx in [-1.0, 1.0]:
+			var qi := inner[i]
+			var qj := inner[j]
+			var bni := (Vector3(sx, 0, 0) + ni).normalized()
+			var bnj := (Vector3(sx, 0, 0) + nj).normalized()
+			var o_i: Vector3 = v3.call(sx * (xw.call(pi.y) - bevel), pi)
+			var o_j: Vector3 = v3.call(sx * (xw.call(pj.y) - bevel), pj)
+			var s_i: Vector3 = v3.call(sx * xw.call(qi.y), qi)
+			var s_j: Vector3 = v3.call(sx * xw.call(qj.y), qj)
+			add.call(top_mat, o_i, s_i, s_j, bni, bni, bnj)
+			add.call(top_mat, o_i, s_j, o_j, bni, bnj, bnj)
+	var mesh := ArrayMesh.new()
+	for mat in groups:
+		(groups[mat] as SurfaceTool).commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.visibility_range_end = VIS_RANGE
+	parent.add_child(mi)
+	return mi
+
+
+## Merges the plain mesh children of a node into one mesh (one surface per
+## material). Dozens of little boxes become a handful of draw calls per car.
+static func merge_meshes(node: Node3D, skip: Array = [], vis_range := VIS_RANGE) -> void:
+	var groups := {}   # material -> [verts, normals, indices]
+	var done: Array = []
+	for c in node.get_children():
+		if not (c is MeshInstance3D) or c in skip or c.get_child_count() > 0 or not c.visible:
+			continue
+		var mi := c as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var xf := mi.transform
+		var nb := xf.basis.inverse().transposed()
+		for si in mi.mesh.get_surface_count():
+			var mat: Material = mi.material_override if mi.material_override else mi.mesh.surface_get_material(si)
+			if mat == null:
+				continue
+			var arr := mi.mesh.surface_get_arrays(si)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			if not groups.has(mat):
+				groups[mat] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
+			var g: Array = groups[mat]
+			var gv: PackedVector3Array = g[0]
+			var gn: PackedVector3Array = g[1]
+			var gi: PackedInt32Array = g[2]
+			var base := gv.size()
+			for k in verts.size():
+				gv.append(xf * verts[k])
+				gn.append((nb * (norms[k] if k < norms.size() else Vector3.UP)).normalized())
+			if idx.is_empty():
+				for k in verts.size():
+					gi.append(base + k)
+			else:
+				for k in idx:
+					gi.append(base + k)
+			g[0] = gv
+			g[1] = gn
+			g[2] = gi
+		done.append(mi)
+	if done.size() < 2:
+		return
+	var mesh := ArrayMesh.new()
+	for mat in groups:
+		var g: Array = groups[mat]
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = g[0]
+		arrays[Mesh.ARRAY_NORMAL] = g[1]
+		arrays[Mesh.ARRAY_INDEX] = g[2]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+	for mi in done:
+		node.remove_child(mi)
+		mi.free()
+	var out := MeshInstance3D.new()
+	out.name = "Merged"
+	out.mesh = mesh
+	out.visibility_range_end = vis_range
+	node.add_child(out)
+
+
 static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color) -> Node3D:
 	if def.get("kind", "road") != "road":
 		return SpecialModels.build(type_id, def, color)
@@ -97,10 +274,10 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 	paint.clearcoat_enabled = true
 	paint.clearcoat = 0.8
 	paint.clearcoat_roughness = 0.1
-	var glass := _m(Color(0.07, 0.09, 0.11), 0.2, 0.08)
+	var glass := _m(Color(0.1, 0.13, 0.16), 0.6, 0.05)
 	var trim := _m(Color(0.08, 0.08, 0.08), 0.0, 0.7)
 	var head := _m(Color(1.0, 0.97, 0.85), 0.0, 0.3, 2.0)
-	var tail := _m(Color(0.9, 0.05, 0.05), 0.0, 0.3, 0.6)
+	var tail := _m_unique(Color(0.9, 0.05, 0.05), 0.0, 0.3, 0.6)
 	var clearance := wr * 0.55
 	var wheels: Array = []
 
@@ -178,15 +355,35 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 			var lower_h := h * 0.42
 			var cab_frac: float = def.cabin
 			var cab_h := h - lower_h - clearance
-			_taper(body, Vector2(w, l), Vector2(w * 0.96, l * 0.97), lower_h, 0.0, Vector3(0, clearance + lower_h * 0.5, 0), paint)
 			var cab_z := l * 0.06 if type_id != "cab" else l * 0.02
 			var cab_l := l * cab_frac
 			var rake := 0.62 if type_id != "cab" else 0.85
-			_taper(body, Vector2(w * 0.9, cab_l), Vector2(w * 0.78, cab_l * rake), cab_h * 0.86, cab_l * (1.0 - rake) * 0.15, Vector3(0, clearance + lower_h + cab_h * 0.43, cab_z), glass)
-			_taper(body, Vector2(w * 0.8, cab_l * rake + 0.05), Vector2(w * 0.76, cab_l * rake * 0.95), 0.08, 0.0, Vector3(0, clearance + lower_h + cab_h * 0.88, cab_z + cab_l * (1.0 - rake) * 0.15), paint)
-			# Pillars between the windows.
+			var y0 := clearance
+			var yt := clearance + lower_h
+			var hl := l * 0.5
+			var cf := cab_z - cab_l * 0.5
+			var cr := cab_z + cab_l * 0.5
+			var hatch := type_id == "hatchback"
+			# Lower body: rounded nose, sloping bonnet, boot (or a stubby hatch).
+			var low := PackedVector2Array([
+				Vector2(-hl + 0.04, y0 + 0.02), Vector2(-hl, y0 + lower_h * 0.5),
+				Vector2(-hl + 0.12, y0 + lower_h * 0.82), Vector2(-hl + 0.4, y0 + lower_h * 0.94),
+				Vector2(cf - 0.05, yt), Vector2(cr + 0.05, yt),
+				Vector2(hl - (0.08 if hatch else 0.3), yt - 0.02), Vector2(hl - 0.02, y0 + lower_h * 0.78),
+				Vector2(hl, y0 + lower_h * 0.4), Vector2(hl - 0.05, y0 + 0.02)])
+			_profile(body, low, w * 0.5, 0.05, 0.09, paint, paint, paint)
+			# Cabin: glass sides and screens, painted roof and pillars.
+			var ch := cab_h * 0.9
+			var yb := yt - 0.03
+			var rf := cf + cab_l * (1.0 - rake) * 0.8
+			var rr := cr - cab_l * (1.0 - rake) * (0.1 if hatch else 0.2)
+			var cabin := PackedVector2Array([
+				Vector2(cf, yb), Vector2(rf - 0.06, yb + ch * 0.94), Vector2(rf + 0.1, yb + ch),
+				Vector2(rr - 0.1, yb + ch), Vector2(rr + 0.03, yb + ch * 0.94), Vector2(cr, yb)])
+			_profile(body, cabin, w * 0.45, w * 0.07, 0.06, glass, paint, glass)
+			# B-pillars between the side windows.
 			for side in [-1.0, 1.0]:
-				_box(body, Vector3(0.05, cab_h * 0.8, 0.12), Vector3(side * w * 0.42, clearance + lower_h + cab_h * 0.42, cab_z), paint)
+				_box(body, Vector3(0.05, ch * 0.9, 0.1), Vector3(side * w * 0.418, yb + ch * 0.46, cab_z + 0.05), paint).rotation.z = side * 0.07
 			_box(body, Vector3(w + 0.02, 0.12, l + 0.04), Vector3(0, clearance + 0.1, 0), trim)        # skirt and bumpers
 			_box(body, Vector3(w * 0.55, lower_h * 0.35, 0.04), Vector3(0, clearance + lower_h * 0.45, -l * 0.5 - 0.01), trim)  # grille
 			# Number plates: white at the front, yellow at the back.
@@ -223,6 +420,11 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 				var blue_l := _box(body, Vector3(0.45, 0.14, 0.22), Vector3(0.28, clearance + lower_h + cab_h * 0.95, cab_z), _m(Color(0.1, 0.3, 1), 0, 0.5, 4.0))
 				root.set_meta("siren", [red_l, blue_l])
 			wheels.append_array(_four_wheels(root, w, l, wr))
+	# One mesh per material instead of dozens of boxes (siren lamps stay
+	# separate because they flash).
+	merge_meshes(body, root.get_meta("siren", []))
+	for wd in wheels:
+		merge_meshes(wd["node"], [], VIS_RANGE * 0.6)
 	root.set_meta("body", body)
 	root.set_meta("wheels", wheels)
 	root.set_meta("brake_mat", tail)
