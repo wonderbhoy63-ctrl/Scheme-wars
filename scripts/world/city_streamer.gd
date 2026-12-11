@@ -859,6 +859,8 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 		props.add(p + Vector3(0, 0.6, 0), Vector3(0.9, 1.4, 2.2), Color(0.4, 0.3, 0.25), 0.0)
 		props.add(p + Vector3(0, 1.45, 0.5), Vector3(0.25, 0.4, 0.25), Color(0.55, 0.3, 0.2), 0.0)
 		props.add(p + Vector3(0, 1.45, -0.5), Vector3(0.25, 0.4, 0.25), Color(0.55, 0.3, 0.2), 0.0)
+	for sc in rec.get("shop_clutter", []):
+		props.add(sc[0], sc[1], sc[2], sc[3])
 	if not props.xforms.is_empty():
 		_add_multimesh(rec, origin, _meshes.box, props.xforms, props.colors, 260.0, true)
 	# Parking spots.
@@ -948,6 +950,7 @@ func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 			x = c.x
 			z = c.z
 		placed.append([c, w, nm])
+		_shop_clutter(rec, origin, Vector3(x, 0, z), yaw, out, along, w, kid, absi(nm.hash()))
 		boards.append(Transform3D((Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(w, 0.85, 0.18))), c))
 		bcols.append(col)
 		glass.append(Transform3D((Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(w - 0.4, 2.2, 0.08))), Vector3(x, 1.55, z) + out * 0.06))
@@ -969,6 +972,57 @@ func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 		(rec.extras as Array).append(lbl)
 	_shop_multimesh(rec, origin, boards, bcols, _shop_mat, 260.0)
 	_shop_multimesh(rec, origin, glass, gcols, _glass_mat, 260.0)
+
+
+## Pavement clutter outside a shop front: litter bins, A-boards, post boxes,
+## phone boxes, bike racks, crates of fruit outside grocers. Deterministic per
+## shop so it's the same every visit.
+func _shop_clutter(rec: Dictionary, origin: Vector3, p: Vector3, yaw: float, out: Vector3, along: Vector3, w: float, kid: int, h: int) -> void:
+	if not rec.has("shop_clutter"):
+		rec["shop_clutter"] = []
+	var cl: Array = rec.shop_clutter
+	var r1 := float(h % 97) / 97.0
+	var r2 := float((h / 97) % 89) / 89.0
+	var r3 := float((h / 8633) % 83) / 83.0
+	var kerb := p + out * 3.2
+	# Litter bin at the kerb.
+	if r1 < 0.45:
+		var b := kerb + along * (w * 0.5 + 0.6)
+		cl.append([b + Vector3(0, 0.5, 0), Vector3(0.55, 1.0, 0.55), Color(0.1, 0.12, 0.1), yaw])
+		cl.append([b + Vector3(0, 1.03, 0), Vector3(0.6, 0.06, 0.6), Color(0.75, 0.6, 0.2), yaw])
+		_add_box_shape(rec, origin + b + Vector3(0, 0.5, 0), Vector3(0.28, 0.5, 0.28), yaw)
+	# A-board out front (cafes, chippies, pubs, bookies).
+	if r2 < 0.5 and kid in [0, 1, 2, 3, 4, 6]:
+		var a := p + out * 1.9 + along * (-w * 0.3)
+		var board_cols := [Color(0.1, 0.1, 0.1), Color(0.15, 0.25, 0.15), Color(0.3, 0.1, 0.1)]
+		cl.append([a + Vector3(0, 0.5, 0), Vector3(0.6, 0.95, 0.22), board_cols[h % 3], yaw])
+		cl.append([a + Vector3(0, 0.6, 0) + out * 0.12, Vector3(0.48, 0.6, 0.02), Color(0.9, 0.88, 0.8), yaw])
+	# Red post box on the odd corner.
+	if r3 < 0.1:
+		var pb := kerb + along * (-w * 0.5 - 0.8)
+		cl.append([pb + Vector3(0, 0.7, 0), Vector3(0.5, 1.4, 0.5), Color(0.75, 0.05, 0.05), yaw])
+		cl.append([pb + Vector3(0, 1.45, 0), Vector3(0.58, 0.12, 0.58), Color(0.6, 0.04, 0.04), yaw])
+		cl.append([pb + Vector3(0, 1.1, 0) + out * 0.26, Vector3(0.3, 0.04, 0.02), Color(0.05, 0.05, 0.05), yaw])
+		_add_box_shape(rec, origin + pb + Vector3(0, 0.7, 0), Vector3(0.25, 0.7, 0.25), yaw)
+	elif r3 < 0.16:
+		# Red phone box (mostly full of fag ends now).
+		var ph := kerb + along * (-w * 0.5 - 1.0)
+		cl.append([ph + Vector3(0, 1.25, 0), Vector3(0.95, 2.5, 0.95), Color(0.72, 0.06, 0.05), yaw])
+		cl.append([ph + Vector3(0, 1.3, 0) + out * 0.48, Vector3(0.7, 1.6, 0.02), Color(0.15, 0.2, 0.22), yaw])
+		cl.append([ph + Vector3(0, 2.38, 0) + out * 0.49, Vector3(0.7, 0.14, 0.02), Color(0.95, 0.95, 0.9), yaw])
+		_add_box_shape(rec, origin + ph + Vector3(0, 1.25, 0), Vector3(0.48, 1.25, 0.48), yaw)
+	# Fruit and veg crates outside grocers and corner shops.
+	if kid == 5 and r2 > 0.4:
+		for k in 3:
+			var cr := p + out * 1.0 + along * (-w * 0.35 + k * 0.7)
+			cl.append([cr + Vector3(0, 0.35, 0), Vector3(0.6, 0.7, 0.45), Color(0.45, 0.32, 0.18), yaw])
+			var fruit: Color = [Color(0.9, 0.5, 0.05), Color(0.2, 0.6, 0.1), Color(0.85, 0.1, 0.1)][k]
+			cl.append([cr + Vector3(0, 0.72, 0), Vector3(0.52, 0.08, 0.38), fruit, yaw])
+	# Sheffield bike stands.
+	if r1 > 0.85:
+		for k in 2:
+			var bs := kerb + along * (w * 0.2 + k * 1.0)
+			cl.append([bs + Vector3(0, 0.45, 0), Vector3(0.05, 0.9, 0.7), Color(0.4, 0.42, 0.45), yaw + PI * 0.5])
 
 
 ## The shop front nearest p within radius: [door position, kind id, name], or [].
