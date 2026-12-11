@@ -291,6 +291,16 @@ void fragment() {
 		albedo *= 1.0 - wet * 0.25;
 		rough = mix(rough, rough * 0.6, wet);
 	}
+	if (abs(wnorm.y) < 0.5) {
+		// Walls: soot and splash-back near the pavement (fake contact shadow),
+		// plus faint rain streaks running down from the roofline.
+		float base_ao = mix(0.6, 1.0, smoothstep(0.0, 1.8, wpos.y));
+		float splash = (1.0 - smoothstep(0.0, 0.6, wpos.y)) * 0.25;
+		float streak_u = abs(wnorm.x) > abs(wnorm.z) ? wpos.z : wpos.x;
+		float streak = smoothstep(0.55, 0.9, noise(vec2(streak_u * 1.6, wpos.y * 0.04) + seed * 7.0)) * 0.12 * lod;
+		albedo *= base_ao * (1.0 - streak);
+		albedo = mix(albedo, vec3(0.12, 0.11, 0.1), splash);
+	}
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
 	SPECULAR = spec;

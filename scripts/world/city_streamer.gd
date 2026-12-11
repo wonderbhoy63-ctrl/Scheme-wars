@@ -155,65 +155,37 @@ func _make_meshes() -> void:
 	var box := BoxMesh.new()
 	box.material = prop_material
 	_meshes.box = box
-	# Tree: trunk plus three overlapping low-poly crowns, one mesh, coloured per instance.
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.14
-	trunk.bottom_radius = 0.22
-	trunk.height = 3.2
-	trunk.radial_segments = 6
-	trunk.rings = 1
-	st.set_color(Color(0.22, 0.17, 0.12))
-	st.append_from(trunk, 0, Transform3D(Basis(), Vector3(0, 1.6, 0)))
+	# Trees: a bark surface (fixed brown) and a leaf surface (coloured per instance),
+	# so the per-tree leaf colour never tints the trunk or vice versa.
 	var crown := SphereMesh.new()
 	crown.radius = 1.0
 	crown.height = 1.7
 	crown.radial_segments = 8
 	crown.rings = 5
-	# Branches poking into the crown.
-	var branch := CylinderMesh.new()
-	branch.top_radius = 0.05
-	branch.bottom_radius = 0.1
-	branch.height = 1.8
-	branch.radial_segments = 4
-	branch.rings = 1
-	for bb in [[0.7, 0.0], [-0.6, 2.1], [0.5, 4.0]]:
-		var bbasis := Basis(Vector3.UP, float(bb[1])) * Basis(Vector3.FORWARD, float(bb[0]))
-		st.append_from(branch, 0, Transform3D(bbasis, Vector3(0, 3.4, 0) + bbasis * Vector3(0, 0.8, 0)))
-	# Leaf clumps: darker low and inside, lighter on top where the sky hits.
-	for c in [[Vector3(0, 4.5, 0), 2.2, 0.72], [Vector3(1.1, 3.9, 0.5), 1.6, 0.8], [Vector3(-1.0, 4.0, -0.6), 1.7, 0.78],
-			[Vector3(0.3, 4.2, -1.1), 1.5, 0.82], [Vector3(-0.5, 4.1, 1.0), 1.5, 0.8],
-			[Vector3(0.5, 5.4, 0.3), 1.6, 1.0], [Vector3(-0.4, 5.7, -0.3), 1.3, 1.08], [Vector3(0.1, 6.3, 0.1), 1.0, 1.15]]:
-		var k: float = c[2]
-		st.set_color(Color(k, k, k))
-		st.append_from(crown, 0, Transform3D(Basis(Vector3.UP, float(c[1]) * 2.0) * Basis.from_scale(Vector3.ONE * float(c[1])), c[0]))
-	st.generate_normals()
-	var tree := st.commit()
+	var bark_mat := StandardMaterial3D.new()
+	bark_mat.albedo_color = Color(0.3, 0.24, 0.18)
+	bark_mat.roughness = 0.95
+	var birch_bark := StandardMaterial3D.new()
+	birch_bark.albedo_color = Color(0.82, 0.8, 0.74)
+	birch_bark.roughness = 0.9
 	var tm := StandardMaterial3D.new()
 	tm.vertex_color_use_as_albedo = true
 	tm.roughness = 0.9
-	tree.surface_set_material(0, tm)
-	_meshes.tree = tree
-	# Birch: pale thin trunk, narrow airy crown.
-	var st2 := SurfaceTool.new()
-	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trunk2 := CylinderMesh.new()
-	trunk2.top_radius = 0.06
-	trunk2.bottom_radius = 0.14
-	trunk2.height = 6.5
-	trunk2.radial_segments = 5
-	trunk2.rings = 1
-	st2.set_color(Color(0.75, 0.72, 0.66))
-	st2.append_from(trunk2, 0, Transform3D(Basis(), Vector3(0, 3.25, 0)))
-	for c in [[Vector3(0, 4.2, 0), Vector3(1.4, 1.6, 1.4), 0.75], [Vector3(0.2, 5.4, 0.1), Vector3(1.2, 1.8, 1.2), 0.9], [Vector3(-0.1, 6.6, 0), Vector3(0.9, 1.6, 0.9), 1.1]]:
-		var k2: float = c[2]
-		st2.set_color(Color(k2 * 1.15, k2 * 1.1, k2 * 0.7))
-		st2.append_from(crown, 0, Transform3D(Basis.from_scale(c[1]), c[0]))
-	st2.generate_normals()
-	var birch := st2.commit()
-	birch.surface_set_material(0, tm)
-	_meshes.birch = birch
+	tm.backlight_enabled = true
+	tm.backlight = Color(0.25, 0.3, 0.12)
+	_meshes.tree = _tree_mesh(
+		[[0.22, 0.14, 3.2, Vector3(0, 1.6, 0), Basis()],
+		 [0.1, 0.05, 1.8, Vector3(0, 3.4, 0), Basis(Vector3.FORWARD, 0.7)],
+		 [0.1, 0.05, 1.8, Vector3(0, 3.4, 0), Basis(Vector3.UP, 2.1) * Basis(Vector3.FORWARD, -0.6)],
+		 [0.1, 0.05, 1.8, Vector3(0, 3.4, 0), Basis(Vector3.UP, 4.0) * Basis(Vector3.FORWARD, 0.5)]],
+		[[Vector3(0, 4.5, 0), Vector3.ONE * 2.2], [Vector3(1.1, 3.9, 0.5), Vector3.ONE * 1.6], [Vector3(-1.0, 4.0, -0.6), Vector3.ONE * 1.7],
+		 [Vector3(0.3, 4.2, -1.1), Vector3.ONE * 1.5], [Vector3(-0.5, 4.1, 1.0), Vector3.ONE * 1.5],
+		 [Vector3(0.5, 5.4, 0.3), Vector3.ONE * 1.6], [Vector3(-0.4, 5.7, -0.3), Vector3.ONE * 1.3], [Vector3(0.1, 6.3, 0.1), Vector3.ONE * 1.0]],
+		crown, bark_mat, tm)
+	_meshes.birch = _tree_mesh(
+		[[0.14, 0.06, 6.5, Vector3(0, 3.25, 0), Basis()]],
+		[[Vector3(0, 4.2, 0), Vector3(1.4, 1.6, 1.4)], [Vector3(0.2, 5.4, 0.1), Vector3(1.2, 1.8, 1.2)], [Vector3(-0.1, 6.6, 0), Vector3(0.9, 1.6, 0.9)]],
+		crown, birch_bark, tm)
 	# Shrub / hedge clump: three squashed low-poly blobs.
 	var bs := SurfaceTool.new()
 	bs.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -248,6 +220,33 @@ func _make_meshes() -> void:
 	var lens := BoxMesh.new()
 	lens.size = Vector3(0.22, 0.22, 0.12)
 	_meshes.lens = lens
+
+
+## Bark cylinders [bottom_r, top_r, height, centre, basis] + leaf blobs [centre, scale].
+func _tree_mesh(limbs: Array, blobs: Array, crown: SphereMesh, bark: Material, leaves: Material) -> ArrayMesh:
+	var am := ArrayMesh.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for l in limbs:
+		var cyl := CylinderMesh.new()
+		cyl.bottom_radius = l[0]
+		cyl.top_radius = l[1]
+		cyl.height = l[2]
+		cyl.radial_segments = 6
+		cyl.rings = 1
+		var b: Basis = l[4]
+		st.append_from(cyl, 0, Transform3D(b, l[3] + b * Vector3(0, 0.0, 0)))
+	st.generate_normals()
+	st.commit(am)
+	am.surface_set_material(0, bark)
+	var lt := SurfaceTool.new()
+	lt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for c in blobs:
+		lt.append_from(crown, 0, Transform3D(Basis(Vector3.UP, (c[0] as Vector3).x * 3.0) * Basis.from_scale(c[1]), c[0]))
+	lt.generate_normals()
+	lt.commit(am)
+	am.surface_set_material(1, leaves)
+	return am
 
 
 func _flat(c: Color, metal := 0.0, rough := 0.85) -> StandardMaterial3D:
@@ -872,7 +871,7 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 			var s: float = float(tr[i + 2]) * 0.01
 			var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.85, 1.2), s))
 			mm_x.append(Transform3D(basis, p))
-			var leaf := Color(0.24, 0.37, 0.13).lerp(Color(0.38, 0.45, 0.17), _rng.randf())
+			var leaf := Color(0.18, 0.31, 0.1).lerp(Color(0.33, 0.42, 0.14), _rng.randf())
 			mm_c.append(leaf)
 			_add_box_shape(rec, origin + p + Vector3(0, 1.5, 0), Vector3(0.25, 1.5, 0.25), 0.0)
 			i += 3

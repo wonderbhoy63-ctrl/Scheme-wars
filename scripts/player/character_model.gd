@@ -109,8 +109,9 @@ func _sph(parent: Node3D, radius: float, pos: Vector3, m: Material, scale_ := Ve
 	var sp := SphereMesh.new()
 	sp.radius = radius
 	sp.height = radius * 2.0
-	sp.radial_segments = 12
-	sp.rings = 6
+	# Smoother for head-sized bits, cheap for the wee ones.
+	sp.radial_segments = 18 if radius > 0.06 else 10
+	sp.rings = 9 if radius > 0.06 else 5
 	return _mesh(parent, sp, pos, m, scale_)
 
 
@@ -315,21 +316,37 @@ func _build() -> void:
 			_part(head, Vector3(0.03, 0.09, 0.22), Vector3(0, 0.13, 0.01), m_hair)
 		"bald":
 			pass
-	_sph(head, 0.03, Vector3(-0.115, 0.0, 0.0), m_skin, Vector3(0.5, 1.0, 0.8))
-	_sph(head, 0.03, Vector3(0.115, 0.0, 0.0), m_skin, Vector3(0.5, 1.0, 0.8))
-	_sph(head, 0.025, Vector3(0, -0.01, -0.125), m_skin, Vector3(0.8, 1.2, 1.0))
+	# Ears, cheekbones and a proper nose (bridge, tip and nostrils).
+	var m_skin_dk := _mat("skin_dk", skin.darkened(0.12))
+	for sx in [-1.0, 1.0]:
+		_sph(head, 0.03, Vector3(0.113 * sx, -0.002, 0.005), m_skin, Vector3(0.45, 1.05, 0.75))
+		_sph(head, 0.014, Vector3(0.118 * sx, -0.002, 0.0), m_skin_dk, Vector3(0.4, 0.8, 0.6))
+		_sph(head, 0.04, Vector3(0.06 * sx, -0.02, -0.085), m_skin, Vector3(1.0, 0.8, 0.7))
+	_sph(head, 0.016, Vector3(0, 0.005, -0.122), m_skin, Vector3(0.8, 1.9, 1.0))
+	_sph(head, 0.02, Vector3(0, -0.022, -0.132), m_skin, Vector3(1.0, 0.9, 0.95))
+	for nx in [-0.011, 0.011]:
+		_sph(head, 0.008, Vector3(nx, -0.03, -0.13), m_skin_dk)
 	if look.get("beard", true) and not female:
 		var m_beard := _mat("beard", beard)
 		_sph(head, 0.112, Vector3(0, -0.078, -0.022), m_beard, Vector3(0.95, 0.58, 0.95))
 		_part(head, Vector3(0.09, 0.018, 0.03), Vector3(0, -0.038, -0.116), m_beard)
 	var m_eye := _mat("eye", Color(0.08, 0.08, 0.08))
 	var m_white := _mat("eyewhite", Color(0.92, 0.9, 0.86))
-	for ex in [-0.043, 0.043]:
-		_sph(head, 0.02, Vector3(ex, 0.022, -0.106), m_white, Vector3(1.2, 0.8, 0.6))
-		_sph(head, 0.011, Vector3(ex, 0.022, -0.117), m_eye)
-	_part(head, Vector3(0.045, 0.008, 0.01), Vector3(0, -0.055, -0.118), _mat("mouth", skin.darkened(0.45)))
-	_part(head, Vector3(0.05, 0.012, 0.02), Vector3(-0.045, 0.05, -0.116), m_hair)
-	_part(head, Vector3(0.05, 0.012, 0.02), Vector3(0.045, 0.05, -0.116), m_hair)
+	var iris_col: Color = look.get("eyes", [Color(0.25, 0.4, 0.6), Color(0.3, 0.2, 0.1), Color(0.3, 0.45, 0.3)][int(absf(skin.r * 1000.0 + hair.g * 100.0)) % 3])
+	var m_iris := _mat("iris", iris_col)
+	for ex in [-0.042, 0.042]:
+		# Eye socket shadow, white, iris, pupil, and a lid on top.
+		_sph(head, 0.026, Vector3(ex, 0.02, -0.1), m_skin_dk, Vector3(1.25, 0.85, 0.6))
+		_sph(head, 0.016, Vector3(ex, 0.02, -0.108), m_white, Vector3(1.3, 0.75, 0.65))
+		_sph(head, 0.009, Vector3(ex, 0.02, -0.117), m_iris)
+		_sph(head, 0.005, Vector3(ex, 0.02, -0.1225), m_eye)
+		_sph(head, 0.021, Vector3(ex, 0.031, -0.106), m_skin, Vector3(1.25, 0.45, 0.7))
+	var mouth := _part(head, Vector3(0.05, 0.009, 0.012), Vector3(0, -0.058, -0.118), _mat("mouth", skin.darkened(0.45)))
+	mouth.visibility_range_end = 30.0
+	# Brows: thick, angled, a wee bit grumpy.
+	for bx in [-1.0, 1.0]:
+		var br := _part(head, Vector3(0.05, 0.013, 0.022), Vector3(0.044 * bx, 0.052, -0.113), m_hair)
+		br.rotation.z = -0.15 * bx
 	if female:
 		_part(head, Vector3(0.05, 0.012, 0.02), Vector3(0, -0.065, -0.115), _mat("lips", Color(0.65, 0.2, 0.25)))
 	if look.get("glasses", false):
@@ -393,8 +410,8 @@ func _build() -> void:
 		_cap(fore, 0.06 * build, 0.3, Vector3(0, -0.13, 0), m_jacket)
 		if look.get("stripes", null) != null:
 			var m_st := _mat("stripes", look.stripes)
-			_part(arm, Vector3(0.018, 0.3, 0.03), Vector3(0.066 * side * build, -0.15, 0), m_st)
-			_part(fore, Vector3(0.016, 0.27, 0.028), Vector3(0.058 * side * build, -0.13, 0), m_st)
+			_part(arm, Vector3(0.012, 0.3, 0.022), Vector3(0.062 * side * build, -0.15, 0), m_st)
+			_part(fore, Vector3(0.011, 0.27, 0.02), Vector3(0.055 * side * build, -0.13, 0), m_st)
 		_sph(fore, 0.05, Vector3(0, -0.31, -0.01), m_skin, Vector3(0.8, 1.15, 0.6))
 		if side < 0:
 			_l_arm = arm
@@ -418,8 +435,8 @@ func _build() -> void:
 		_cap(shin, 0.072 * build, 0.44, Vector3(0, -0.2, 0), m_trousers if kilt == null else _mat("sock", Color(0.85, 0.85, 0.8)))
 		if look.get("stripes", null) != null and kilt == null:
 			var m_st2 := _mat("stripes", look.stripes)
-			_part(leg, Vector3(0.02, 0.44, 0.035), Vector3(0.083 * side * build, -0.22, 0), m_st2)
-			_part(shin, Vector3(0.018, 0.4, 0.03), Vector3(0.07 * side * build, -0.2, 0), m_st2)
+			_part(leg, Vector3(0.013, 0.44, 0.024), Vector3(0.079 * side * build, -0.22, 0), m_st2)
+			_part(shin, Vector3(0.012, 0.4, 0.022), Vector3(0.067 * side * build, -0.2, 0), m_st2)
 		_cap(shin, 0.065, 0.24, Vector3(0, -0.43, -0.05), m_dark, Vector3(1.15, 0.55, 1.0)).rotation.x = PI * 0.5
 		_part(shin, Vector3(0.12, 0.03, 0.26), Vector3(0, -0.475, -0.05), m_shoes)
 		if side < 0:
