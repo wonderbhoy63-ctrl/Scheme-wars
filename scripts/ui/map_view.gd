@@ -8,6 +8,7 @@ extends Control
 signal picked(pos: Vector3)
 
 const MAP_MPP := 4.0
+const DISTRICT_COLS := [Color(0.95, 0.55, 0.15), Color(0.65, 0.35, 0.9), Color(0.2, 0.75, 0.45), Color(0.95, 0.3, 0.35), Color(0.25, 0.6, 0.95), Color(0.95, 0.85, 0.25), Color(0.9, 0.45, 0.7)]
 var _tex: Texture2D
 var _centre := Vector2.ZERO      # world x/z at screen centre
 var _zoom := 0.55                # screen pixels per map pixel
@@ -135,6 +136,28 @@ func _draw() -> void:
 	var b: Rect2 = Game.city.bounds()
 	var tl := _world_to_screen(b.position)
 	draw_texture_rect(_tex, Rect2(tl, _tex.get_size() * _zoom), false)
+	# District colours and names, like the paper map.
+	var dfont := ThemeDB.fallback_font
+	var dlist: Array = Game.city.index.get("districts", [])
+	for dd in dlist:
+		var dc := Vector2(float(dd[1]), float(dd[2]))
+		var col: Color = DISTRICT_COLS[absi(str(dd[0]).hash()) % DISTRICT_COLS.size()]
+		var sc := _world_to_screen(dc)
+		var rad := 520.0 / MAP_MPP * _zoom
+		if sc.x < -rad or sc.y < -rad or sc.x > size.x + rad or sc.y > size.y + rad:
+			continue
+		draw_circle(sc, rad, Color(col.r, col.g, col.b, 0.13))
+	for dd in dlist:
+		var dc2 := Vector2(float(dd[1]), float(dd[2]))
+		var col2: Color = DISTRICT_COLS[absi(str(dd[0]).hash()) % DISTRICT_COLS.size()]
+		var sc2 := _world_to_screen(dc2)
+		if sc2.x < -100 or sc2.y < -40 or sc2.x > size.x + 100 or sc2.y > size.y + 40:
+			continue
+		var nm := str(dd[0]).to_upper()
+		var fs := int(clampf(14.0 + _zoom * 14.0, 14.0, 34.0))
+		var tw := dfont.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string_outline(dfont, sc2 - Vector2(tw * 0.5, 0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.8))
+		draw_string(dfont, sc2 - Vector2(tw * 0.5, 0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col2.lightened(0.35))
 	# GPS route.
 	var path := Game.gps_path
 	if path.size() > 1:

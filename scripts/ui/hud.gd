@@ -204,16 +204,48 @@ func _build_loading() -> void:
 	_loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_loading.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_loading)
-	var title := _label("SCHEME WARS", _ls(64, Color(0.95, 0.8, 0.45), 0), _loading)
-	title.set_anchors_preset(Control.PRESET_CENTER)
-	title.position = Vector2(-400, -80)
-	title.size = Vector2(800, 80)
+	_loading.add_child(PosterBackdrop.new())
+	var tls := _ls(92, Color(1.0, 0.82, 0.35), 12)
+	tls.outline_color = Color(0.2, 0.05, 0.28)
+	tls.shadow_size = 8
+	tls.shadow_color = Color(0, 0, 0, 0.5)
+	var title := _label("SCHEME WARS", tls, _loading)
+	_wide(title, 0.0, 40.0, 150.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var sub := _label("Building Glasgow...", _ls(26, Color(0.7, 0.72, 0.75), 0), _loading)
-	sub.set_anchors_preset(Control.PRESET_CENTER)
-	sub.position = Vector2(-400, 10)
-	sub.size = Vector2(800, 40)
+	var sls := _ls(30, Color(0.95, 0.88, 1.0), 6)
+	sls.outline_color = Color(0.2, 0.05, 0.28)
+	var sub := _label("GLASGOW  &  CLYDEBANK", sls, _loading)
+	_wide(sub, 0.0, 150.0, 190.0)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tips := [
+		"Tip: Folk ask 'Where ye fae?'. Think before ye answer.",
+		"Tip: Girder gets ye back on yer feet. It's no' a health drink. It's better.",
+		"Tip: Change yer clothes and the polis lose yer description. Yer maw will still recognise ye.",
+		"Tip: Scot Trail staff in purple vests keep the stations safe. Be nice tae them.",
+		"Tip: Ye can steal a bus. Naebody will notice, it's still late.",
+		"Tip: The cone on the Duke's heid is sacred. Act accordingly.",
+		"Tip: Match days: green and white in the East End, mind yer scarf.",
+		"Tip: Press TALK at yer close (77 Beardmore Place) tae save and change.",
+	]
+	var tip := _label(tips[randi() % tips.size()], _ls(22, Color(1.0, 0.95, 0.85), 4), _loading)
+	_wide(tip, 1.0, -84.0, -54.0)
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var lbl := _label("Buildin' Glasgow...", _ls(22, Color(0.85, 0.8, 0.95), 4), _loading)
+	_wide(lbl, 1.0, -46.0, -16.0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## Stretch a label across the screen at a fixed height from the top (anchor 0)
+## or bottom (anchor 1).
+func _wide(c: Control, anchor: float, top: float, bottom: float) -> void:
+	c.anchor_left = 0.0
+	c.anchor_right = 1.0
+	c.anchor_top = anchor
+	c.anchor_bottom = anchor
+	c.offset_left = 20.0
+	c.offset_right = -20.0
+	c.offset_top = top
+	c.offset_bottom = bottom
 
 
 ## Ask the player a question with buttons (touch, mouse or controller).

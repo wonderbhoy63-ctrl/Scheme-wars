@@ -389,6 +389,19 @@ func _build() -> void:
 		var w := _weapon_id
 		_weapon_id = ""
 		set_weapon(w)
+	_cull_details(self)
+
+
+## Wee bits (eyes, brows, pockets, stripes) stop drawing beyond 30 m and the
+## rest beyond 110 m: keeps draw calls down with crowds on phones.
+func _cull_details(n: Node) -> void:
+	for c in n.get_children():
+		if c is MeshInstance3D:
+			var mi := c as MeshInstance3D
+			var ext := mi.get_aabb().size * mi.scale
+			var big := maxf(ext.x, maxf(ext.y, ext.z))
+			mi.visibility_range_end = 30.0 if big < 0.13 else 110.0
+		_cull_details(c)
 
 
 ## Throw a right hook (animation only; the attacker does the hit test).
