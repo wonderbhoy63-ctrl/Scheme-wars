@@ -62,6 +62,9 @@ func _physics_process(dt: float) -> void:
 	_interact_cd -= dt
 	if dead:
 		return
+	if vehicle == null and riding == null and Game.city and not Game.city.solid_at(global_position):
+		velocity = Vector3.ZERO
+		return   # ground still loading after a teleport
 	_stuck_check -= dt
 	if _stuck_check <= 0.0:
 		_stuck_check = 1.0
@@ -70,7 +73,7 @@ func _physics_process(dt: float) -> void:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		if not is_on_floor():
-			velocity.y -= GRAVITY * dt
+			velocity.y = maxf(velocity.y - GRAVITY * dt, -45.0)
 		move_and_slide()
 		model.set_motion(0.0, false)
 		return
@@ -87,7 +90,7 @@ func _physics_process(dt: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, dt * 20.0)
 		velocity.z = move_toward(velocity.z, 0.0, dt * 20.0)
 		if not is_on_floor():
-			velocity.y -= GRAVITY * dt
+			velocity.y = maxf(velocity.y - GRAVITY * dt, -45.0)
 		move_and_slide()
 		model.set_motion(0.0, false)
 	else:
@@ -138,7 +141,7 @@ func _on_foot(dt: float) -> void:
 				velocity.y = 6.4
 				velocity += hv.normalized() * 1.5
 	else:
-		velocity.y -= GRAVITY * dt
+		velocity.y = maxf(velocity.y - GRAVITY * dt, -45.0)
 	move_and_slide()
 	if hv.length() > 0.3:
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(-hv.x, -hv.z), clampf(dt * 10.0, 0.0, 1.0))
@@ -456,7 +459,7 @@ func _watch_stuck() -> void:
 	if Game.city == null or vehicle != null or riding or Game.in_cutscene:
 		_inside_count = 0
 		return
-	if global_position.y < -0.6 and _under_ground():
+	if global_position.y < -8.0 or (global_position.y < -0.6 and _under_ground()):
 		# Pushed down through the pavement (it happens): straight back up.
 		unstick(false)
 		return

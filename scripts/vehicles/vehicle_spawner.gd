@@ -20,7 +20,20 @@ func _ready() -> void:
 	Events.player_entered_vehicle.connect(_on_player_entered)
 
 
-func spawn(type_id: String, pos: Vector3, yaw: float, color = null) -> Vehicle:
+func spawn(type_id: String, pos: Vector3, yaw: float, color = null, clear_parked := true) -> Vehicle:
+	if clear_parked:
+		# Missions and specials put vehicles where they like: move any parked car
+		# out of the way first, or the two get jammed together and wreck.
+		for sid in _spot_cars.keys():
+			var pv = _spot_cars[sid]
+			if is_instance_valid(pv) and pv.driver == null and pv.global_position.distance_to(pos) < 6.0:
+				pv.queue_free()
+				_spot_cars.erase(sid)
+				_taken[sid] = true
+		for spot_v in city.parking_spots if city else []:
+			if (spot_v.pos as Vector3).distance_to(pos) < 6.0:
+				_taken[spot_v.id] = true
+		_ghost_sig = ""
 	var v := Vehicle.new()
 	v.setup(type_id, color)
 	add_child(v)
@@ -47,7 +60,7 @@ func _process(delta: float) -> void:
 	var pp: Vector3 = Game.player.global_position
 	# Parked cars: real ones near Mick, cheap stand-ins further out.
 	for idx in _spot_cars.keys():
-		var v: Vehicle = _spot_cars[idx]
+		var v = _spot_cars[idx]
 		if not is_instance_valid(v):
 			_spot_cars.erase(idx)
 			_taken[idx] = true
@@ -85,7 +98,7 @@ func _process(delta: float) -> void:
 			continue
 		var sc := spot_car(sid)
 		# Same type and colour as the stand-in it replaces, so the swap is invisible.
-		var v2 := spawn(sc[0], spot.pos, spot.yaw, sc[1])
+		var v2 := spawn(sc[0], spot.pos, spot.yaw, sc[1], false)
 		v2.locked = posmod(hash(sid) >> 12, 100) < 35
 		added += 1
 		_spot_cars[sid] = v2
@@ -198,7 +211,7 @@ var _no_track := {}      # stations with no railway close enough
 
 func _special_spawns(pp: Vector3) -> void:
 	for k in _special.keys():
-		var v: Vehicle = _special[k]
+		var v = _special[k]
 		if not is_instance_valid(v):
 			_special.erase(k)
 			continue

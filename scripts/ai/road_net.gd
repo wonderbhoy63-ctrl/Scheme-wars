@@ -120,7 +120,7 @@ static func pavement_point(e: int, s: float, side: int) -> Vector3:
 	var t: Vector2 = smp[1]
 	var left := Vector2(t.y, -t.x)
 	# Footpaths: walk on the path itself, a wee bit to one side.
-	var off := 0.6 if e_cls[e] > 6 else e_hw[e] + 1.4
+	var off := 0.6 if e_cls[e] > 6 else e_hw[e] + 1.85   # inside the pavement-parked cars
 	var q := p + left * off * float(side)
 	return Vector3(q.x, 0.0, q.y)
 

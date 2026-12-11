@@ -144,6 +144,14 @@ func _ready() -> void:
 # Movement
 # =============================================================================
 func _physics_process(dt: float) -> void:
+	if Game.city and not Game.city.solid_at(global_position):
+		velocity = Vector3.ZERO
+		return   # no ground loaded here yet
+	if global_position.y < -20.0 and Game.city:
+		# Fell out of the world: back up onto the street.
+		global_position = Game.city.find_open_spot(Vector3(global_position.x, 0.0, global_position.z), 0.6, 80.0) + Vector3(0, 0.3, 0)
+		velocity = Vector3.ZERO
+		return
 	_state_t += dt
 	_attack_cd -= dt
 	if dead:
@@ -164,7 +172,7 @@ func _physics_process(dt: float) -> void:
 		velocity.x = hv.x
 		velocity.z = hv.z
 		if not is_on_floor():
-			velocity.y -= _gravity * dt
+			velocity.y = maxf(velocity.y - _gravity * dt, -40.0)
 		else:
 			velocity.y = -0.5
 		move_and_slide()

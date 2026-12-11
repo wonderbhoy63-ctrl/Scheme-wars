@@ -101,9 +101,10 @@ func _arrived() -> void:
 	var pad: bool = Game.using_gamepad
 	Events.objective_changed.emit("Punch the burning man to put him on the deck (%s)" % ("RB" if pad else "the PUNCH button"))
 	_stage = "punch"
-	await _man.knocked_down
-	_man.set_on_fire(false)
-	_man.panic_center = Vector3.INF
+	await Game.main._until_knocked(_man)
+	if is_instance_valid(_man):
+		_man.set_on_fire(false)
+		_man.panic_center = Vector3.INF
 	Game.audio.play("thud")
 	await get_tree().create_timer(0.8).timeout
 	hud.say("MICK", "Stop, drop an' roll, big man. Mainly drop.", 3.0)
@@ -126,7 +127,7 @@ func _arrived() -> void:
 ## Jim: a bystander in a fleece who did nothing, and tells the telly he did everything.
 func _jim_scene() -> void:
 	var hud = Game.hud
-	var spot: Vector3 = _man.global_position + Vector3(3.0, 0, -2.0)
+	var spot: Vector3 = (_man.global_position if is_instance_valid(_man) else Game.player.global_position) + Vector3(3.0, 0, -2.0)
 	_jim = NPC.new()
 	_jim.setup(Color(0.15, 0.2, 0.45), Color(0.25, 0.25, 0.28), "JIM")
 	main.add_child(_jim)

@@ -243,13 +243,14 @@ func _clyde_built(hud: HUD) -> void:
 	hud.say("TV LICENCE MAN", "Then ye'll need a licence for no' havin' one. Three hunner or I'm takin' yer microwave.", 5.0)
 	var pad: bool = Game.using_gamepad
 	Events.objective_changed.emit("Punch the TV licence man (%s)" % ("RB" if pad else "the PUNCH button"))
-	await man.knocked_down
+	await _until_knocked(man)
 	Game.audio.play("thud")
 	await get_tree().create_timer(1.2).timeout
 	hud.say("MICK", "Tell yer boss I've paid. In full.", 3.0)
 	await get_tree().create_timer(3.2).timeout
 	hud.say("TV LICENCE MAN", "Ye've no' heard the last o' this! I've got a CLIPBOARD!", 3.5)
-	man.get_up_and_flee(Game.player.global_position)
+	if is_instance_valid(man):
+		man.get_up_and_flee(Game.player.global_position)
 	Game.add_cash(50)
 	hud.notify("+£50\nHe dropped his float")
 	await get_tree().create_timer(3.8).timeout
@@ -270,3 +271,12 @@ func offer_haste_ye_back() -> void:
 		add_child(board)
 	board.running = null
 	board.refresh()
+
+
+## Waits until someone is punched over. If they vanish first (wandered off and
+## got tidied away), carry on anyway so the story can't get stuck.
+func _until_knocked(who: Node) -> void:
+	var done := [false]
+	who.knocked_down.connect(func(): done[0] = true)
+	while not done[0] and is_instance_valid(who):
+		await get_tree().create_timer(0.2).timeout

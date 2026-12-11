@@ -136,6 +136,13 @@ func _physics_process(dt: float) -> void:
 	_crash_cd -= dt
 	if _asleep:
 		return
+	if global_position.y < -20.0:
+		_fell_out()
+		return
+	# No ground loaded under us (Mick is far away, or just teleported): freeze.
+	if Game.city and kind() != "boat" and not Game.city.solid_at(global_position):
+		velocity = Vector3.ZERO
+		return
 	if gear < 0 and kind() != "plane" and kind() != "train":
 		# Reverse gear: swap the pedals.
 		var t := throttle
@@ -206,7 +213,7 @@ func _physics_process(dt: float) -> void:
 	if is_on_floor():
 		velocity.y = -1.0
 	else:
-		velocity.y -= 22.0 * dt
+		velocity.y = maxf(velocity.y - 22.0 * dt, -45.0)
 	move_and_slide()
 	_push = _push.move_toward(Vector3.ZERO, 14.0 * dt)
 
@@ -288,6 +295,20 @@ func _run_over(fwd: Vector3, abs_speed: float) -> void:
 			who.take_hit(dmg * 0.5, pos, self, "car")
 			(who as CharacterBody3D).velocity += fwd * signf(speed) * abs_speed * 0.5 + Vector3(0, 4.0, 0)
 		speed *= 0.85
+
+
+## Fell through the world (shoved under by a bad overlap): put the player's
+## motor back on a road, quietly bin anyone else's.
+func _fell_out() -> void:
+	if Game.city == null:
+		return
+	var p: Vector3 = Game.city.find_open_spot(Vector3(global_position.x, 0.0, global_position.z), 2.0, 120.0)
+	global_position = p + Vector3(0, 0.6, 0)
+	velocity = Vector3.ZERO
+	_vel_h = Vector3.ZERO
+	speed = 0.0
+	if driver != null and driver == Game.player:
+		Events.notify.emit("The motor fell through the road. Glasgow Council, eh?", 2.5)
 
 
 func take_damage(amount: float) -> void:
@@ -594,8 +615,8 @@ func _plane_physics(dt: float) -> void:
 		if n.y < 0.7 and absf(speed) > 3.0:
 			take_damage(absf(speed) * 2.0)
 			speed *= 0.3
-	if global_position.y < 0.0 and not is_on_floor():
-		global_position.y = 0.0
+	if global_position.y < 0.0 and (not is_on_floor() or not airborne):
+		global_position.y = 0.0   # taxiing planes stay on the tarmac
 	if global_position.y < CityData.WATER_Y + 0.2:
 		_plane_crash()
 		return

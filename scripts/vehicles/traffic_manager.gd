@@ -34,8 +34,8 @@ func _process(dt: float) -> void:
 	var pp: Vector3 = Game.player.global_position
 	# Tidy up.
 	for i in range(cars.size() - 1, -1, -1):
-		var v: Vehicle = cars[i][0]
-		var d: AIDriver = cars[i][1]
+		var v = cars[i][0]
+		var d = cars[i][1]
 		if not is_instance_valid(v):
 			if is_instance_valid(d):
 				d.queue_free()

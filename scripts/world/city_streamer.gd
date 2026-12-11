@@ -84,6 +84,17 @@ func load_around(p: Vector3) -> void:
 		_build_job(job)
 
 
+## Is the ground at this point solid right now? Ground collision only exists
+## in tiles near Mick; anything outside them must hold still or it falls
+## through the world.
+func solid_at(p: Vector3) -> bool:
+	var key := Vector2i(int(floor(p.x / TILE)), int(floor(p.z / TILE)))
+	if not tile_set.has(key):
+		return true   # off the map: the river-bed floor catches it
+	var rec = tiles.get(key)
+	return rec != null and int(rec.level) >= 2
+
+
 func landmark(name_: String) -> Vector3:
 	var l: Array = index.landmarks.get(name_, [0, 0])
 	return Vector3(l[0], 0, l[1])

@@ -6,7 +6,10 @@ residential streets with spots every car length or so, in runs with gaps,
 kept away from junctions, buildings, bridges, water and existing spots.
 The game decides what (if anything) is parked in each spot.
 Run:  python3 -I tools/osm/more_parking.py data/map/tiles
-Idempotent: tiles already done carry "pk2": 1.
+Idempotent: tiles already done carry "pk3": 1. Each run of a new version
+replaces all parking in the tile (earlier passes parked inside the traffic lanes).
+Cars sit half up on the pavement, clear of the lane the game's traffic drives in
+(road_net.gd lane_point: lane centre = clamp(hw / 2, 1.6, 3.0)).
 """
 import glob, json, math, os, random, sys
 
@@ -33,7 +36,7 @@ def tris_to_poly(flat):
 def do_tile(path):
     with open(path) as f:
         d = json.load(f)
-    if d.get("pk2"):
+    if d.get("pk3"):
         return None
     kx, kz = [int(v) for v in os.path.basename(path)[:-5].split("_")]
     rng = random.Random(kx * 6007 + kz * 92821)
@@ -64,8 +67,9 @@ def do_tile(path):
     blocked_u = shapely.union_all(blocked) if blocked else Polygon()
     shapely.prepare(blocked_u)
     shapely.prepare(land)
-    pk = d.get("parking", [])
-    have = [(pk[i] * 0.1, pk[i + 1] * 0.1) for i in range(0, len(pk) - 2, 3)]
+    pk = []
+    have = []
+    lamps = [(d["lamps"][i] * 0.1, d["lamps"][i + 1] * 0.1) for i in range(0, len(d.get("lamps", [])) - 1, 2)]
     added = 0
     for cid, hw, ln in lines:
         if cid not in (3, 4, 5) or ln.length < 16 or hw < 3.0:
@@ -83,7 +87,9 @@ def do_tile(path):
                 dx, dz = b.x - a.x, b.y - a.y
                 ll = math.hypot(dx, dz) or 1.0
                 dx, dz = dx / ll, dz / ll
-                off = hw - 1.1
+                # Clear of the traffic lane (car half-width 0.95 + a gap).
+                lane = min(max(hw * 0.5, 1.6), 3.0)
+                off = max(hw - 1.1, lane + 2.05)
                 px = (a.x + b.x) / 2 + (-dz) * off * side
                 pz = (a.y + b.y) / 2 + dx * off * side
                 t += rng.uniform(5.8, 7.2)
@@ -95,12 +101,15 @@ def do_tile(path):
                     continue
                 if any((hx - px) ** 2 + (hz - pz) ** 2 < 25.0 for hx, hz in have):
                     continue
+                if any((hx - px) ** 2 + (hz - pz) ** 2 < 9.0 for hx, hz in lamps):
+                    continue
                 yaw = math.atan2(-dx, -dz) if side > 0 else math.atan2(dx, dz)
                 pk += [round(px * 10), round(pz * 10), round(yaw * 100)]
                 have.append((px, pz))
                 added += 1
     d["parking"] = pk
-    d["pk2"] = 1
+    d.pop("pk2", None)
+    d["pk3"] = 1
     return d, added
 
 
