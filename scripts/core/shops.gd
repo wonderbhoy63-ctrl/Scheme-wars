@@ -70,6 +70,39 @@ static func open(shop: Array) -> void:
 			(acts[i] as Callable).call(), 60.0)
 
 
+## Drive-thru: any chippy, takeaway, cafe or bakery serves ye through the
+## window if ye pull up slow enough.
+static func drive_thru(shop: Array) -> void:
+	var kid: int = shop[1]
+	var nm: String = shop[2]
+	if not MENUS.has(kid):
+		return
+	var greet: String = ["Welcome tae %s, whit can ah get ye?" % nm, "%s, go ahead. (Crackle.)" % nm, "Hiya, %s, ye're on the speaker." % nm][randi() % 3]
+	Game.hud.say("SPEAKER", greet, 3.0)
+	var opts: Array = []
+	var acts: Array = []
+	for item in MENUS[kid]:
+		opts.append("%s  £%.2f" % [item[0], item[1]])
+		acts.append(_buy_food.bind(nm + " drive-thru", item))
+	opts.append("Grab it an' floor it (dinnae pay)")
+	acts.append(_dine_and_dash.bind(nm, MENUS[kid][0]))
+	opts.append("Naw, yer awright")
+	Game.hud.ask(nm + " DRIVE-THRU", opts, func(i: int) -> void:
+		if i < acts.size():
+			(acts[i] as Callable).call(), 30.0)
+
+
+static func _dine_and_dash(nm: String, item: Array) -> void:
+	Game.player.heal(float(item[2]))
+	Game.hud.say("SPEAKER", "Here! HERE! Ye've no' paid! Ah'm phonin' the polis!", 3.0)
+	Events.crime.emit("theft", Game.player.global_position, Game.player, null)
+	if Game.wanted:
+		Game.wanted.report("theft", Game.player.global_position)
+	if Game.behaviour:
+		Game.behaviour.add(-3.0, "Dine an' dash at %s" % nm)
+	Events.notify.emit("Free %s. Ye absolute weapon." % item[0], 2.5)
+
+
 static func _buy_food(shop_name: String, item: Array) -> void:
 	if not Bank.pay(float(item[1]), shop_name + ": " + str(item[0])):
 		Events.notify.emit("Card declined. Mortified.", 2.0)

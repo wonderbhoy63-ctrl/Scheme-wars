@@ -59,7 +59,7 @@ func _define_buttons() -> void:
 		{"id": "left", "label": "<", "action": "move_left", "pos": Vector2(105, -115), "r": 62.0, "modes": ["car_arrows"], "kind": "hold", "anchor": "bl"},
 		{"id": "right", "label": ">", "action": "move_right", "pos": Vector2(255, -115), "r": 62.0, "modes": ["car_arrows"], "kind": "hold", "anchor": "bl"},
 		{"id": "wpn", "label": "WPN", "action": "weapon_next", "pos": Vector2(-390, -270), "r": 36.0, "modes": ["foot"], "kind": "hold", "anchor": "br"},
-		{"id": "talk", "label": "TALK", "action": "talk", "pos": Vector2(-380, -150), "r": 44.0, "modes": ["foot"], "kind": "hold", "anchor": "br"},
+		{"id": "talk", "label": "TALK", "action": "talk", "pos": Vector2(-380, -150), "r": 44.0, "modes": ["foot", "car"], "kind": "hold", "anchor": "br"},
 		{"id": "gear", "label": "D", "action": "gear", "pos": Vector2(-385, -205), "r": 38.0, "modes": ["car"], "kind": "hold", "anchor": "br"},
 		{"id": "phone", "label": "PHONE", "action": "phone", "pos": Vector2(-44, 120), "r": 34.0, "modes": ["foot", "car", "ride"], "kind": "hold", "anchor": "tr"},
 		{"id": "skip", "label": "SKIP", "action": "skip", "pos": Vector2(-110, -120), "r": 60.0, "modes": ["ride"], "kind": "hold", "anchor": "br"},
@@ -112,6 +112,8 @@ func _button_visible(b: Dictionary) -> bool:
 		return false
 	if b.id == "enter":
 		return Game.player != null and Game.player.nearby_vehicle != null
+	if b.id == "talk" and mode == "car":
+		return Game.player != null and not Game.player.drive_thru.is_empty()
 	if b.id == "talk":
 		return Game.player != null and Game.player.nearby_vehicle == null and (Game.player.nearby_npc != null or Game.player.at_home or not Game.player.nearby_shop.is_empty())
 	if b.id == "gear":
@@ -123,6 +125,8 @@ func _button_center(b: Dictionary) -> Vector2:
 	var s: float = Game.settings.button_scale
 	var vp := size
 	var off: Vector2 = b.pos * s
+	if b.id == "talk" and mode == "car":
+		off = Vector2(-500, -150) * s   # clear of the pedals and the gear stick
 	var left_handed: bool = Game.settings.left_handed
 	var anchor: String = b.anchor
 	if left_handed and anchor != "tr":
@@ -305,6 +309,8 @@ func _draw() -> void:
 			label = "STEAL"
 		if b.id == "talk" and Game.player and Game.player.nearby_npc == null:
 			label = "HOME" if Game.player.at_home else "SHOP"
+			if mode == "car":
+				label = "ORDER"
 		if b.id == "punch" and Game.player:
 			label = "SHOOT" if WeaponData.is_gun(Game.player.weapon) else ("PUNCH" if Game.player.weapon == "fists" else "HIT")
 		var fs := int(clampf(r2 * 0.36, 14, 30))

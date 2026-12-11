@@ -35,6 +35,8 @@ var _scan_timer := 0.0
 var _last_district := ""
 ## In the water (the Clyde, the canal, the docks).
 var swimming := false
+## A chippy/takeaway window Mick has pulled up at (in a motor), or [].
+var drive_thru: Array = []
 var _swim_told := false
 
 
@@ -94,6 +96,8 @@ func _physics_process(dt: float) -> void:
 		if vehicle == null:
 			_find_nearby_vehicle()
 			_find_nearby_npc()
+		else:
+			_find_drive_thru()
 
 
 # --- On foot -------------------------------------------------------------------
@@ -156,6 +160,19 @@ func _on_foot(dt: float) -> void:
 		_attack()
 	if global_position.y < CityData.WATER_Y - 6.0:
 		_fished_out()
+
+
+func _find_drive_thru() -> void:
+	drive_thru = []
+	if vehicle == null or vehicle.kind() != "road" or absf(vehicle.speed) > 4.0 or Game.city == null:
+		return
+	var best_d := 9.0
+	for sh in Game.city.shops_within(global_position, 9.0):
+		if int(sh[1]) in [1, 2, 3, 4]:
+			var d: float = (sh[0] as Vector3).distance_to(global_position)
+			if d < best_d:
+				best_d = d
+				drive_thru = sh
 
 
 # --- Swimming ---------------------------------------------------------------------
@@ -415,6 +432,9 @@ func _drive(_dt: float) -> void:
 	if Input.is_action_just_pressed("interact") and _interact_cd <= 0.0:
 		exit_vehicle()
 		return
+	if Input.is_action_just_pressed("talk") and not drive_thru.is_empty() and not Game.hud.choice_open():
+		v.brake = 1.0
+		Shops.drive_thru(drive_thru)
 	if v.global_position.y < CityData.WATER_Y - 0.5 and v.kind() != "boat":
 		exit_vehicle()
 		_fished_out()
