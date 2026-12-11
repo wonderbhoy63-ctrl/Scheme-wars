@@ -3,6 +3,9 @@ shader_type spatial;
 
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 tint = vec3(0.36, 0.355, 0.35);
+// 1 = open ground: patches of old tarmac, flags and rough grass instead of
+// endless paving (back courts, car parks, waste ground, quays).
+uniform float mixed = 0.0;
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -32,7 +35,27 @@ void fragment() {
 	c *= 1.0 - joint * 0.3;
 	c = mix(c, vec3(0.15, 0.15, 0.15), gum * 0.7);
 	float puddle = smoothstep(0.58, 0.66, noise(w.xz * 0.12 + 4.0)) * wet;
+	float rough = 0.9;
+	if (mixed > 0.5) {
+		float zone = noise(w.xz * 0.03) * 0.7 + noise(w.xz * 0.09) * 0.3;
+		// Tarmac: dark, patched, with faded parking bays and cracks.
+		vec3 tar = vec3(0.16, 0.16, 0.17) * (0.85 + 0.3 * noise(w.xz * 0.7)) * (0.9 + 0.15 * noise(w.xz * 0.05));
+		float bay = step(0.965, fract(w.x / 2.5)) * step(fract(w.z / 13.0), 0.4) * step(0.5, noise(w.xz * 0.01 + 7.0)) * lod;
+		tar = mix(tar, vec3(0.6, 0.6, 0.56), bay * 0.55);
+		float crack = smoothstep(0.02, 0.0, abs(noise(w.xz * 0.35) - 0.5)) * lod;
+		tar *= 1.0 - crack * 0.35;
+		// Rough grass with bare dirt and weeds.
+		float gn = noise(w.xz * 0.45) * 0.6 + noise(w.xz * 2.2) * 0.4;
+		vec3 grass = mix(vec3(0.17, 0.25, 0.1), vec3(0.27, 0.34, 0.15), gn);
+		grass = mix(grass, vec3(0.3, 0.26, 0.2), smoothstep(0.6, 0.75, noise(w.xz * 0.2 + 3.0)) * 0.8);
+		float t_w = 1.0 - smoothstep(0.38, 0.42, zone);
+		float g_w = smoothstep(0.48, 0.52, zone);
+		c = mix(c, tar, t_w);
+		c = mix(c, grass, g_w);
+		rough = mix(mix(0.9, 0.8, t_w), 0.95, g_w);
+		puddle *= 1.0 - g_w * 0.7;
+	}
 	ALBEDO = c * (1.0 - wet * 0.45) * (1.0 - puddle * 0.3);
-	ROUGHNESS = mix(mix(0.9, 0.35, wet), 0.03, puddle);
+	ROUGHNESS = mix(mix(rough, 0.35, wet), 0.03, puddle);
 	SPECULAR = mix(0.3, 0.55, wet);
 }
