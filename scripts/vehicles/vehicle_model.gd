@@ -257,9 +257,18 @@ static func merge_meshes(node: Node3D, skip: Array = [], vis_range := VIS_RANGE)
 	node.add_child(out)
 
 
+## Plain cars are built once per type and colour, then reused: building and
+## merging dozens of boxes costs a few milliseconds each time.
+const CACHED_TYPES := ["hatchback", "saloon", "cab", "van"]
+static var _built := {}   # "type|colour" -> {body: ArrayMesh, wheel: ArrayMesh, wheels: [[pos, front]], brake: Material}
+
+
 static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color) -> Node3D:
 	if def.get("kind", "road") != "road":
 		return SpecialModels.build(type_id, def, color)
+	var ckey := "%s|%s" % [type_id, color.to_html()]
+	if type_id in CACHED_TYPES and _built.has(ckey):
+		return _from_cache(_built[ckey])
 	var root := Node3D.new()
 	root.name = "Model"
 	var body := Node3D.new()
@@ -428,7 +437,125 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 	root.set_meta("body", body)
 	root.set_meta("wheels", wheels)
 	root.set_meta("brake_mat", tail)
+	if type_id in CACHED_TYPES and body.get_child_count() == 1 and body.get_child(0) is MeshInstance3D:
+		var wl: Array = []
+		var wmesh: Mesh = null
+		for wd in wheels:
+			var spin: Node3D = wd["node"]
+			if spin.get_child_count() > 0:
+				wmesh = (spin.get_child(0) as MeshInstance3D).mesh
+			wl.append([(wd["pivot"] as Node3D).position, wd["front"]])
+		if _built.size() > 200:
+			_built.clear()
+		_built[ckey] = {"body": (body.get_child(0) as MeshInstance3D).mesh, "wheel": wmesh, "wheels": wl, "brake": tail}
 	return root
+
+
+## A fresh node tree that shares the cached meshes. Brake lights share a
+## material per type and colour, so parked twins glow together; fine.
+static func _from_cache(c: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Model"
+	var body := Node3D.new()
+	body.name = "Body"
+	root.add_child(body)
+	var mi := MeshInstance3D.new()
+	mi.mesh = c.body
+	mi.visibility_range_end = VIS_RANGE
+	body.add_child(mi)
+	# Each car gets its own brake-light material so they don't all glow at once.
+	var brake: StandardMaterial3D = c.brake
+	var own_brake := brake
+	for si in (c.body as Mesh).get_surface_count():
+		if (c.body as Mesh).surface_get_material(si) == brake:
+			own_brake = brake.duplicate()
+			own_brake.emission_energy_multiplier = 0.6
+			mi.set_surface_override_material(si, own_brake)
+	var wheels: Array = []
+	for w in c.wheels:
+		var pivot := Node3D.new()
+		pivot.position = w[0]
+		root.add_child(pivot)
+		var spin := Node3D.new()
+		pivot.add_child(spin)
+		if c.wheel:
+			var wm := MeshInstance3D.new()
+			wm.mesh = c.wheel
+			wm.visibility_range_end = VIS_RANGE * 0.6
+			spin.add_child(wm)
+		wheels.append({"node": spin, "pivot": pivot, "front": w[1]})
+	root.set_meta("body", body)
+	root.set_meta("wheels", wheels)
+	root.set_meta("brake_mat", own_brake)
+	return root
+
+
+## One mesh for a whole parked car (body and wheels), painted by the
+## MultiMesh instance colour. Used for the cheap stand-ins on far parking spots.
+static func ghost_mesh(type_id: String) -> ArrayMesh:
+	var def: Dictionary = VehicleData.TYPES[type_id]
+	var root := build(null, type_id, def, Color.WHITE)
+	var white_paint := _m(Color.WHITE, 0.3, 0.32)
+	var tint := StandardMaterial3D.new()
+	tint.vertex_color_use_as_albedo = true
+	tint.metallic = 0.3
+	tint.roughness = 0.32
+	tint.clearcoat_enabled = true
+	tint.clearcoat = 0.8
+	tint.clearcoat_roughness = 0.1
+	var groups := {}
+	var stack: Array = [[root, Transform3D()]]
+	while not stack.is_empty():
+		var it: Array = stack.pop_back()
+		var n: Node3D = it[0]
+		var xf: Transform3D = it[1]
+		for ch in n.get_children():
+			if not (ch is Node3D):
+				continue
+			var cxf: Transform3D = xf * (ch as Node3D).transform
+			if ch is MeshInstance3D and (ch as MeshInstance3D).mesh:
+				var m: Mesh = (ch as MeshInstance3D).mesh
+				for si in m.get_surface_count():
+					var mat: Material = (ch as MeshInstance3D).material_override if (ch as MeshInstance3D).material_override else m.surface_get_material(si)
+					if mat == white_paint:
+						mat = tint
+					var arr := m.surface_get_arrays(si)
+					var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+					var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+					var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+					if not groups.has(mat):
+						groups[mat] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
+					var g: Array = groups[mat]
+					var gv: PackedVector3Array = g[0]
+					var gn: PackedVector3Array = g[1]
+					var gi: PackedInt32Array = g[2]
+					var base := gv.size()
+					var nb := cxf.basis.inverse().transposed()
+					for k in verts.size():
+						gv.append(cxf * verts[k])
+						gn.append((nb * (norms[k] if k < norms.size() else Vector3.UP)).normalized())
+					if idx.is_empty():
+						for k in verts.size():
+							gi.append(base + k)
+					else:
+						for k in idx:
+							gi.append(base + k)
+					g[0] = gv
+					g[1] = gn
+					g[2] = gi
+			stack.append([ch, cxf])
+	root.free()
+	var mesh := ArrayMesh.new()
+	for mat in groups:
+		var g: Array = groups[mat]
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = g[0]
+		arrays[Mesh.ARRAY_NORMAL] = g[1]
+		arrays[Mesh.ARRAY_INDEX] = g[2]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+	return mesh
 
 
 static func _lights(body: Node3D, w: float, y: float, l: float, head: Material, tail: Material) -> void:

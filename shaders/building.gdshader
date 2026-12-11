@@ -267,6 +267,31 @@ void fragment() {
 				emit = (1.0 - spandrel) * (1.0 - mull) * step(0.66, r) * night * vec3(0.85, 0.92, 1.0) * 0.55;
 			}
 			albedo *= mix(0.75, 1.0, smoothstep(0.0, 1.0, v));
+		} else if (seed > 0.58 && lod > 0.0) {
+			// Retail sheds and shopping centres: flat composite panels, a
+			// coloured fascia band, glass shopfronts with mullions at street level.
+			float panel_v = fract(v / 1.2);
+			float panel_u = fract(u / 2.4);
+			float seams = (1.0 - step(0.03, panel_v)) + (1.0 - step(0.015, panel_u));
+			vec3 clad = mix(vec3(0.72, 0.73, 0.74), base, 0.35) * (0.93 + 0.07 * hash(floor(vec2(u / 2.4, v / 1.2)) + face));
+			clad *= 1.0 - clamp(seams, 0.0, 1.0) * 0.18 * lod;
+			float hue = hash(vec2(face, 71.0));
+			vec3 brand = hue < 0.25 ? vec3(0.55, 0.08, 0.1) : (hue < 0.5 ? vec3(0.05, 0.22, 0.5) : (hue < 0.75 ? vec3(0.1, 0.4, 0.2) : vec3(0.85, 0.5, 0.05)));
+			float fascia = step(4.3, v) * step(v, 5.5);
+			float trim_l = step(5.5, v) * step(v, 5.65);
+			float sf = fract(u / 3.0);
+			float shop = step(0.25, v) * step(v, 3.6) * step(0.5, hash(vec2(floor(u / 12.0), face + 3.0)));
+			float mullion = 1.0 - step(0.03, sf) * step(sf, 0.97);
+			float transom = step(2.7, v) * step(v, 2.8);
+			vec3 glass = vec3(0.07, 0.09, 0.11) + vec3(0.25, 0.22, 0.18) * step(0.5, hash(vec2(floor(u / 3.0), face + 5.0))) * 0.4;
+			albedo = clad;
+			albedo = mix(albedo, brand, fascia);
+			albedo = mix(albedo, vec3(0.85, 0.86, 0.88), trim_l);
+			vec3 front = mix(glass, vec3(0.2, 0.21, 0.23), max(mullion, transom));
+			albedo = mix(albedo, front, shop);
+			rough = mix(mix(0.6, 0.35, wet), mix(0.05, 0.5, max(mullion, transom)), shop);
+			spec = mix(0.5, 0.75, shop);
+			emit = (fascia * brand * 1.6 + shop * (1.0 - max(mullion, transom)) * vec3(1.0, 0.92, 0.78) * 0.9) * night;
 		} else {
 			// Industrial cladding: ribbed metal, roller doors, rust streaks.
 			float rib = 0.82 + 0.18 * smoothstep(0.2, 0.5, abs(fract(u / 0.6) - 0.5) * 2.0);
