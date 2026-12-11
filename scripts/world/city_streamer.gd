@@ -564,6 +564,7 @@ func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
 	var wb := MeshBuf.new()
 	var faces := PackedVector3Array()   # collision, tile-relative
 	var chimneys: Array = []
+	var facade: Array = []   # [centre, size, colour, yaw] drainpipes, dishes, vents
 	for bd in blds:
 		var b: Dictionary = bd
 		var h: float = float(b.h) * 0.1
@@ -595,6 +596,8 @@ func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
 				wb.quad(a, bq, bq + Vector3(0, h, 0), a + Vector3(0, h, 0), nrm, col,
 						Vector2(u, 0), Vector2(u + seg, 0), Vector2(u + seg, h), Vector2(u, h), u2)
 				faces.append_array([a, bq, bq + Vector3(0, h, 0), a, bq + Vector3(0, h, 0), a + Vector3(0, h, 0)])
+				if start == 0 and seg > 4.0:
+					_facade_bits(facade, a, bq, nrm, seg, h, style, seed, edge_id)
 				u += seg
 				edge_id += 1
 			# Inset ring for a hipped slate roof.
@@ -656,6 +659,42 @@ func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
 		mi.visibility_range_end = 0.0
 	rec["bfaces"] = faces
 	rec["chimneys"] = chimneys
+	rec["facade"] = facade
+
+
+## Bits stuck on a wall: cast-iron drainpipes down tenements, satellite dishes
+## and vent boxes on harled flats, air-con units on offices and sheds.
+func _facade_bits(out: Array, a: Vector3, b: Vector3, nrm: Vector3, seg: float, h: float, style: float, seed: float, edge: int) -> void:
+	var along := (b - a) / seg
+	var yaw := atan2(-along.z, along.x)
+	var r := fposmod(sin(seed * 913.0 + float(edge) * 37.1) * 43758.5, 1.0)
+	if style > 0.85:
+		# Drainpipe near one end, with a hopper at the top.
+		if r < 0.6:
+			var pp := a + along * minf(0.6, seg * 0.2) + nrm * 0.09
+			out.append([pp + Vector3(0, h * 0.5, 0), Vector3(0.12, h, 0.12), Color(0.08, 0.08, 0.09), yaw])
+			out.append([pp + Vector3(0, h - 0.4, 0), Vector3(0.28, 0.3, 0.22), Color(0.08, 0.08, 0.09), yaw])
+		# Gutter line along the eaves.
+		out.append([(a + b) * 0.5 + nrm * 0.1 + Vector3(0, h - 0.12, 0), Vector3(seg, 0.14, 0.18), Color(0.1, 0.1, 0.11), yaw])
+	elif style > 0.75:
+		# Satellite dishes on the odd flat, vents by the kitchens.
+		var storeys := maxi(1, int(h / 2.7))
+		for k in mini(3, int(seg / 6.0)):
+			var rk := fposmod(r * 7.3 + float(k) * 0.37, 1.0)
+			if rk > 0.35:
+				continue
+			var fl := int(rk * 100.0) % storeys
+			var dp := a + along * (2.0 + float(k) * 6.0 + rk * 2.0) + nrm * 0.25 + Vector3(0, 2.0 + float(fl) * 2.7, 0)
+			out.append([dp, Vector3(0.55, 0.55, 0.08), Color(0.82, 0.82, 0.8), yaw + 0.3])
+			out.append([dp - nrm * 0.15 + Vector3(0, -0.25, 0), Vector3(0.06, 0.06, 0.3), Color(0.5, 0.5, 0.5), yaw])
+		if r > 0.5:
+			out.append([a + along * (seg * 0.7) + nrm * 0.06 + Vector3(0, 2.2, 0), Vector3(0.3, 0.3, 0.1), Color(0.75, 0.75, 0.72), yaw])
+		# Downpipe.
+		out.append([a + along * 0.3 + nrm * 0.08 + Vector3(0, h * 0.5, 0), Vector3(0.1, h, 0.1), Color(0.15, 0.15, 0.16), yaw])
+	elif style <= 0.45 or r < 0.25:
+		# Air-con unit or extractor box at low level.
+		if r < 0.5 and seg > 6.0:
+			out.append([a + along * (seg * 0.4) + nrm * 0.35 + Vector3(0, 0.5, 0), Vector3(0.9, 0.8, 0.6), Color(0.7, 0.72, 0.72), yaw])
 
 
 # =============================================================================
@@ -859,6 +898,8 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 		props.add(p + Vector3(0, 0.6, 0), Vector3(0.9, 1.4, 2.2), Color(0.4, 0.3, 0.25), 0.0)
 		props.add(p + Vector3(0, 1.45, 0.5), Vector3(0.25, 0.4, 0.25), Color(0.55, 0.3, 0.2), 0.0)
 		props.add(p + Vector3(0, 1.45, -0.5), Vector3(0.25, 0.4, 0.25), Color(0.55, 0.3, 0.2), 0.0)
+	for fb in rec.get("facade", []):
+		props.add(fb[0], fb[1], fb[2], fb[3])
 	for sc in rec.get("shop_clutter", []):
 		props.add(sc[0], sc[1], sc[2], sc[3])
 	if not props.xforms.is_empty():
