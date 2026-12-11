@@ -171,6 +171,15 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 				# Wheel arches.
 				for z in [-l * 0.32, l * 0.32]:
 					_box(body, Vector3(0.04, wr * 0.35, wr * 2.3), Vector3(side * (w * 0.5 + 0.005), clearance + wr * 0.55, z), trim)
+			# Head and tail lights, indicators, a chrome waistline.
+			var chrome := _m(Color(0.75, 0.76, 0.78), 0.9, 0.18)
+			for side in [-1.0, 1.0]:
+				_box(body, Vector3(0.34, 0.13, 0.05), Vector3(side * (w * 0.5 - 0.26), clearance + lower_h * 0.7, -l * 0.5 + 0.01), head)
+				_box(body, Vector3(0.1, 0.07, 0.04), Vector3(side * (w * 0.5 - 0.05), clearance + lower_h * 0.7, -l * 0.5 + 0.02), _m(Color(1.0, 0.55, 0.05), 0, 0.3, 0.6))
+				_box(body, Vector3(0.3, 0.16, 0.05), Vector3(side * (w * 0.5 - 0.24), clearance + lower_h * 0.72, l * 0.5 - 0.01), tail)
+				_box(body, Vector3(0.012, 0.025, l * 0.9), Vector3(side * (w * 0.5 + 0.004), clearance + lower_h * 0.97, 0), chrome)
+				_box(body, Vector3(0.012, 0.02, cab_l * 0.9), Vector3(side * (w * 0.45 + 0.004), clearance + lower_h + 0.02, cab_z), chrome)
+			_box(body, Vector3(w * 0.5, 0.03, 0.03), Vector3(0, clearance + lower_h * 0.62, -l * 0.5 - 0.02), chrome)
 			if type_id == "cab":
 				_box(body, Vector3(0.55, 0.16, 0.22), Vector3(0, clearance + lower_h + cab_h * 0.95, cab_z - 0.4), _m(Color(1.0, 0.65, 0.1), 0, 0.5, 2.5))
 			if type_id == "police":
@@ -222,12 +231,27 @@ static func _wheel(root: Node3D, pos: Vector3, r: float, width: float, front: bo
 	mi.material_override = _m(Color(0.07, 0.07, 0.07), 0.0, 0.9)
 	mi.visibility_range_end = VIS_RANGE * 0.6
 	spin.add_child(mi)
-	# Hub cap so wheel spin is visible.
-	var hub := BoxMesh.new()
-	hub.size = Vector3(width + 0.02, r * 0.9, r * 0.25)
-	var hmi := MeshInstance3D.new()
-	hmi.mesh = hub
-	hmi.material_override = _m(Color(0.6, 0.6, 0.62), 0.6, 0.4)
-	hmi.visibility_range_end = VIS_RANGE * 0.4
-	spin.add_child(hmi)
+	# Alloy rim with spokes so wheel spin is visible.
+	var alloy := _m(Color(0.62, 0.63, 0.66), 0.8, 0.3)
+	var rim := CylinderMesh.new()
+	rim.top_radius = r * 0.62
+	rim.bottom_radius = r * 0.62
+	rim.height = width + 0.02
+	rim.radial_segments = 10
+	rim.rings = 1
+	var rmi := MeshInstance3D.new()
+	rmi.mesh = rim
+	rmi.rotation.z = PI * 0.5
+	rmi.material_override = _m(Color(0.12, 0.12, 0.13), 0.5, 0.5)
+	rmi.visibility_range_end = VIS_RANGE * 0.4
+	spin.add_child(rmi)
+	for k in 3:
+		var spoke := BoxMesh.new()
+		spoke.size = Vector3(width + 0.04, r * 1.15, r * 0.14)
+		var smi := MeshInstance3D.new()
+		smi.mesh = spoke
+		smi.rotation.x = k * PI / 3.0
+		smi.material_override = alloy
+		smi.visibility_range_end = VIS_RANGE * 0.4
+		spin.add_child(smi)
 	return {"node": spin, "pivot": pivot, "front": front}

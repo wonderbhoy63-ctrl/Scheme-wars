@@ -88,6 +88,7 @@ func _ready() -> void:
 	var traffic := TrafficManager.new()
 	traffic.name = "Traffic"
 	add_child(traffic)
+	add_child(Gulls.new())
 	var peds := PedManager.new()
 	peds.name = "Peds"
 	add_child(peds)
