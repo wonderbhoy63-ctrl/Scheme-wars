@@ -620,6 +620,32 @@ func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
 			start += count
 		var tris: Array = b.t
 		var roof_y := h + rise
+		# Flat roofs: a parapet round the edge and plant on top (AC units,
+		# lift housing, water tank), seen from the motorway and the air.
+		if inset <= 0.0 and h > 6.0 and rings.size() > 0:
+			var n0r: int = rings[0]
+			if n0r <= 16:
+				var cen := Vector2.ZERO
+				for k in n0r:
+					cen += all_pts[k]
+					var pa := all_pts[k]
+					var pb := all_pts[(k + 1) % n0r]
+					var sl := pa.distance_to(pb)
+					if sl < 1.0:
+						continue
+					var dd := (pb - pa) / sl
+					var nn := Vector2(dd.y, -dd.x)   # outward
+					var mid := (pa + pb) * 0.5 - nn * 0.15
+					facade.append([Vector3(mid.x, h + 0.35, mid.y), Vector3(sl, 0.7, 0.3), Color(col.r, col.g, col.b) * 0.85, atan2(-dd.y, dd.x)])
+				cen /= float(n0r)
+				var rr := fposmod(seed * 97.3, 1.0)
+				var plant := Color(0.55, 0.56, 0.57)
+				facade.append([Vector3(cen.x, h + 0.6, cen.y), Vector3(2.2, 1.2, 1.6), plant, rr * TAU])
+				if rr > 0.4:
+					facade.append([Vector3(cen.x + 3.0, h + 1.4, cen.y - 1.5), Vector3(2.6, 2.8, 2.6), Color(col.r, col.g, col.b) * 0.7, rr * TAU])
+				if rr > 0.7:
+					facade.append([Vector3(cen.x - 2.5, h + 0.45, cen.y + 2.0), Vector3(1.0, 0.9, 1.8), plant, rr * TAU + 0.6])
+					facade.append([Vector3(cen.x - 2.5, h + 2.0, cen.y + 2.0), Vector3(0.08, 2.4, 0.08), Color(0.3, 0.3, 0.3), 0.0])
 		var roof_col := col if inset <= 0.0 else Color(0.2, 0.21, 0.24, 0.35)
 		# Roof top.
 		var t := 0
