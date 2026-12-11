@@ -5,6 +5,9 @@ shader_type spatial;
 render_mode cull_disabled;
 
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
+// Nearest street lamps (xyz, w = strength) for the long wet-road reflections.
+uniform vec4 lamps[8];
+uniform float lamp_night = 0.0;
 
 varying vec3 wpos;
 
@@ -69,4 +72,30 @@ void fragment() {
 	ALBEDO = c * (1.0 - wet * 0.45) * (1.0 - puddle * 0.4);
 	ROUGHNESS = mix(mix(0.85, 0.22, wet), 0.02, puddle);
 	SPECULAR = mix(0.4, 0.85, wet);
+	// Streaks of lamplight on wet tarmac: where each lamp would mirror in the
+	// road, stretched towards the viewer and broken up by the surface.
+	if (lamp_night > 0.01 && wet > 0.05) {
+		vec3 cam = CAMERA_POSITION_WORLD;
+		float refl = 0.0;
+		for (int i = 0; i < 8; i++) {
+			vec4 L = lamps[i];
+			if (L.w <= 0.0) {
+				continue;
+			}
+			float ch = max(cam.y - wpos.y, 0.3);
+			float lh = max(L.y - wpos.y, 0.5);
+			vec2 to_l = L.xz - cam.xz;
+			float dist = length(to_l) + 0.001;
+			vec2 dir = to_l / dist;
+			vec2 P = cam.xz + to_l * (ch / (ch + lh));
+			vec2 d = wpos.xz - P;
+			float al = dot(d, dir);
+			float ac = dot(d, vec2(-dir.y, dir.x));
+			float len = 0.8 + dist * 0.16;
+			float wid = 0.12 + dist * 0.006;
+			refl += L.w * smoothstep(6.0, 22.0, dist) * exp(-(ac * ac) / (wid * wid) - (al * al) / (len * len));
+		}
+		float breakup = 0.45 + 0.55 * noise(wpos.xz * vec2(1.7, 0.6));
+		EMISSION = vec3(1.0, 0.7, 0.38) * refl * breakup * lamp_night * wet * (0.4 + puddle) * 0.55;
+	}
 }

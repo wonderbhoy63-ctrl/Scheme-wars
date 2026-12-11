@@ -1229,6 +1229,8 @@ func _update_light_pool(night: float) -> void:
 	if cam == null or night <= 0.01:
 		for l in _light_pool:
 			(l as OmniLight3D).visible = false
+		if road_material:
+			road_material.set_shader_parameter("lamp_night", 0.0)
 		return
 	var cp := cam.global_position
 	var forward := -cam.global_basis.z
@@ -1241,6 +1243,18 @@ func _update_light_pool(night: float) -> void:
 			d *= 3.0
 		best.append([d, lp])
 	best.sort_custom(func(x, y): return x[0] < y[0])
+	# Feed the nearest lamps in front to the road shader for wet reflections.
+	var lam: Array = []
+	for b in best:
+		if lam.size() >= 8:
+			break
+		var lp3: Vector3 = b[1]
+		if (lp3 - cp).dot(forward) > 2.0:
+			lam.append(Vector4(lp3.x, lp3.y, lp3.z, 1.0))
+	while lam.size() < 8:
+		lam.append(Vector4(0, 0, 0, 0))
+	road_material.set_shader_parameter("lamps", lam)
+	road_material.set_shader_parameter("lamp_night", night)
 	for k in _light_pool.size():
 		var l: OmniLight3D = _light_pool[k]
 		if k < best.size():
