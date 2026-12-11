@@ -20,6 +20,10 @@ var health := 100.0
 var armour := 0.0
 var max_health := 100.0
 var dead := false
+## Weapons Mick owns: id -> rounds (guns) or 1 (melee). Fists always.
+var weapons := {"fists": 1}
+var weapon := "fists"
+var _aim_t := 0.0
 
 var _shape: CollisionShape3D
 var _interact_cd := 0.0
@@ -125,8 +129,14 @@ func _on_foot(dt: float) -> void:
 	if Input.is_action_just_pressed("talk") and nearby_npc and is_instance_valid(nearby_npc) and not Game.hud.choice_open():
 		Encounter.talk(nearby_npc)
 	_punch_cd -= dt
-	if Input.is_action_just_pressed("attack") and _punch_cd <= 0.0:
-		_punch()
+	_aim_t -= dt
+	if _aim_t <= 0.0 and WeaponData.is_gun(weapon):
+		model.set_pose("")
+	if Input.is_action_just_pressed("weapon_next"):
+		cycle_weapon()
+	var auto: bool = weapon == "smg" and Input.is_action_pressed("attack")
+	if (Input.is_action_just_pressed("attack") or auto) and _punch_cd <= 0.0:
+		_attack()
 	if global_position.y < CityData.WATER_Y + 0.5:
 		_fished_out()
 
@@ -336,12 +346,23 @@ func _drive(_dt: float) -> void:
 
 
 # --- Fighting ------------------------------------------------------------------
+func _attack() -> void:
+	if WeaponData.is_gun(weapon):
+		_shoot()
+	else:
+		_punch()
+
+
 func _punch() -> void:
-	_punch_cd = 0.45
-	model.punch()
+	var w: Dictionary = WeaponData.TYPES[weapon]
+	_punch_cd = float(w.rate)
+	if weapon == "fists":
+		model.punch()
+	else:
+		model.swing()
 	# Turn to face the nearest person in reach, then hit them.
 	var best: Node3D = null
-	var best_d := 2.3
+	var best_d: float = float(w.range) + 0.4
 	for n in get_tree().get_nodes_in_group("npc"):
 		var d := global_position.distance_to((n as Node3D).global_position)
 		if d < best_d and not n.dead:
@@ -352,9 +373,132 @@ func _punch() -> void:
 		model.rotation.y = atan2(-to.x, -to.z)
 		await get_tree().create_timer(0.1).timeout
 		if is_instance_valid(best):
-			best.take_hit(15.0, global_position, self, "punch")
+			best.take_hit(float(w.damage) * (1.25 if weapon == "fists" else 1.0), global_position, self, "punch" if weapon == "fists" else "melee")
+			if weapon == "bottle":
+				# Girder bottles don't last.
+				weapons["bottle"] = int(weapons.get("bottle", 1)) - 1
+				if Game.audio:
+					Game.audio.play_at("glass", best.global_position)
+				if int(weapons.get("bottle", 0)) <= 0:
+					weapons.erase("bottle")
+					set_weapon("fists")
 	elif Game.audio:
 		Game.audio.play("swing", -8.0)
+
+
+## Who to shoot: the best target in front of the camera (aim assist).
+func aim_target(reach: float) -> Node3D:
+	var yaw: float = Game.camera_rig.yaw if Game.camera_rig else model.rotation.y
+	var cam_fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var best: Node3D = null
+	var best_score := -INF
+	var space := get_world_3d().direct_space_state
+	for n in get_tree().get_nodes_in_group("npc"):
+		var npc: NPC = n
+		if npc.dead:
+			continue
+		var to := npc.global_position - global_position
+		to.y = 0.0
+		var d := to.length()
+		if d > reach or d < 0.3:
+			continue
+		var dot := to.normalized().dot(cam_fwd)
+		if dot < 0.55:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.5, 0), npc.global_position + Vector3(0, 1.2, 0), 1)
+		if not space.intersect_ray(q).is_empty():
+			continue
+		var score := dot * 2.0 - d / reach
+		if npc.hostile_to_player or npc.state == "fight":
+			score += 1.5
+		if npc.down:
+			score -= 2.0
+		if score > best_score:
+			best_score = score
+			best = npc
+	return best
+
+
+func _shoot() -> void:
+	var w: Dictionary = WeaponData.TYPES[weapon]
+	_punch_cd = float(w.rate)
+	var ammo: int = int(weapons.get(weapon, 0))
+	if ammo <= 0:
+		if Game.audio:
+			Game.audio.play("empty")
+		Events.notify.emit("Oot o' ammo. Swap weapon (WPN).", 1.5)
+		return
+	weapons[weapon] = ammo - 1
+	var yaw: float = Game.camera_rig.yaw if Game.camera_rig else model.rotation.y
+	var aim_dir := Vector3(-sin(yaw), 0, -cos(yaw))
+	var tgt := aim_target(float(w.range))
+	var muzzle := global_position + Vector3(0, 1.4, 0)
+	if tgt:
+		var aim_at: Vector3 = tgt.global_position + Vector3(0, 0.35 if (tgt as NPC).down else 1.15, 0)
+		aim_dir = (aim_at - muzzle).normalized()
+	var flat := Vector3(aim_dir.x, 0, aim_dir.z)
+	if flat.length() > 0.01:
+		model.rotation.y = atan2(-flat.x, -flat.z)
+	muzzle += flat.normalized() * 0.6
+	model.set_pose("aim")
+	model.recoil()
+	_aim_t = 1.2
+	Combat.fire(self, muzzle, aim_dir, weapon, [get_rid()])
+	Events.crime.emit("gunfire", global_position, self, null)
+	Game.rumble(0.3, 0.2 if weapon == "shotgun" else 0.05, 0.08)
+
+
+func set_weapon(id: String) -> void:
+	weapon = id
+	model.set_weapon("" if id == "fists" else id)
+	if not WeaponData.is_gun(id):
+		model.set_pose("")
+
+
+func cycle_weapon() -> void:
+	var order: Array = WeaponData.ORDER
+	var i := order.find(weapon)
+	for k in range(1, order.size() + 1):
+		var id: String = order[(i + k) % order.size()]
+		if weapons.has(id):
+			set_weapon(id)
+			Events.notify.emit(weapon_label(), 1.0)
+			if Game.audio:
+				Game.audio.play("click", -6.0)
+			return
+
+
+func weapon_label() -> String:
+	var w: Dictionary = WeaponData.TYPES[weapon]
+	if WeaponData.is_gun(weapon):
+		return "%s  %d" % [w.name, int(weapons.get(weapon, 0))]
+	return str(w.name)
+
+
+## Pickups, shops and missions hand weapons over here.
+func give_weapon(id: String, amount := 0) -> void:
+	if not WeaponData.TYPES.has(id):
+		return
+	var had := weapons.has(id)
+	if WeaponData.is_gun(id):
+		var add: int = amount if amount > 0 else int(WeaponData.TYPES[id].clip) * 3
+		weapons[id] = int(weapons.get(id, 0)) + add
+	else:
+		weapons[id] = maxi(int(weapons.get(id, 0)), 3 if id == "bottle" else 1)
+	if not had and (weapon == "fists" or WeaponData.ORDER.find(id) > WeaponData.ORDER.find(weapon)):
+		set_weapon(id)
+	Events.notify.emit("Got: " + weapon_label() if weapon == id else "Got: " + str(WeaponData.TYPES[id].name), 2.0)
+
+
+## The polis take the guns off you when you're lifted. Returns what they took.
+func confiscate_guns() -> String:
+	var took: Array = []
+	for id in weapons.keys():
+		if WeaponData.is_gun(id) or id == "knife":
+			took.append(str(WeaponData.TYPES[id].name).to_lower())
+			weapons.erase(id)
+	set_weapon("fists")
+	return ", ".join(took)
 
 func take_damage(amount: float) -> void:
 	if dead:

@@ -7,6 +7,7 @@ var minimap: Minimap
 var _root: Control
 var _clock: Label
 var _cash: Label
+var _weapon: Label
 var _stars: Control
 var _objective: Label
 var _objective_panel: PanelContainer
@@ -110,6 +111,8 @@ func _build_status() -> void:
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cash = _label("£0", _ls(30, Color(0.55, 0.95, 0.55)), box)
 	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_weapon = _label("", _ls(20, Color(0.95, 0.85, 0.5), 5), box)
+	_weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_stars = WantedStars.new()
 	_stars.custom_minimum_size = Vector2(220, 34)
 	box.add_child(_stars)
@@ -336,6 +339,8 @@ func _on_enter_vehicle(v: Node) -> void:
 func _process(delta: float) -> void:
 	_clock.text = Game.clock_text()
 	_cash.text = "£%d" % Game.cash
+	if Game.player:
+		_weapon.text = "" if Game.player.weapon == "fists" else Game.player.weapon_label()
 	_notify_time -= delta
 	_notify.modulate.a = clampf(_notify_time, 0.0, 1.0)
 	_district_time -= delta

@@ -234,6 +234,9 @@ func _physics_process(dt: float) -> void:
 	if absf(real_fwd) + 0.5 < absf(speed):
 		speed = lerpf(speed, real_fwd, 0.5)
 
+	if abs_speed > 2.5:
+		_run_over(fwd, abs_speed)
+
 	# Fell in the Clyde.
 	if global_position.y < CityData.WATER_Y - 1.0:
 		health = 0.0
@@ -243,6 +246,48 @@ func _physics_process(dt: float) -> void:
 	if driver == null and _vel_h.length() < 0.05 and _push.length() < 0.05 and is_on_floor():
 		_asleep = true
 	_update_visuals(dt, turn_rate)
+
+
+## Folk in the way get knocked flying (and Mick, if a car hits him on foot).
+var _hit_cd := {}
+func _run_over(fwd: Vector3, abs_speed: float) -> void:
+	var half_w: float = float(def.size.x) * 0.5 + 0.35
+	var half_l: float = float(def.size.z) * 0.5 + 0.5
+	var right := Vector3(-fwd.z, 0, fwd.x)
+	var pos := global_position
+	var people: Array = get_tree().get_nodes_in_group("npc")
+	if Game.player and Game.player.vehicle == null and Game.player.riding == null:
+		people.append(Game.player)
+	for n in people:
+		if n == driver:
+			continue
+		var who: Node3D = n
+		var rel := who.global_position - pos
+		if absf(rel.y) > 2.0:
+			continue
+		var along := rel.dot(fwd) * signf(speed)
+		if along < half_l * 0.2 or along > half_l:
+			continue
+		if absf(rel.dot(right)) > half_w:
+			continue
+		var id := who.get_instance_id()
+		var now := Time.get_ticks_msec()
+		if _hit_cd.get(id, 0) > now:
+			continue
+		_hit_cd[id] = now + 1200
+		var dmg := abs_speed * abs_speed * 0.35 + abs_speed * 1.5
+		if Game.audio:
+			Game.audio.play_at("thud", who.global_position, 4.0)
+		if who is NPC:
+			var npc: NPC = who
+			if npc.dead:
+				continue
+			npc.velocity += fwd * signf(speed) * abs_speed * 0.6 + Vector3(0, abs_speed * 0.25, 0)
+			npc.take_hit(dmg, pos, driver if driver else self, "car")
+		elif who.has_method("take_hit"):
+			who.take_hit(dmg * 0.5, pos, self, "car")
+			(who as CharacterBody3D).velocity += fwd * signf(speed) * abs_speed * 0.5 + Vector3(0, 4.0, 0)
+		speed *= 0.85
 
 
 func take_damage(amount: float) -> void:

@@ -253,6 +253,7 @@ func _setup_input_map() -> void:
 		"gear": [KEY_G],
 		"talk": [KEY_T],
 		"skip": [KEY_ENTER],
+		"weapon_next": [KEY_X],
 	}
 	var pad_buttons := {
 		"jump": JOY_BUTTON_A,
@@ -297,7 +298,7 @@ func _setup_input_map() -> void:
 		var alt := InputEventJoypadButton.new()
 		alt.button_index = pair[1]
 		InputMap.action_add_event(pair[0], alt)
-	for pair2 in [["gear", JOY_BUTTON_DPAD_UP], ["skip", JOY_BUTTON_DPAD_RIGHT], ["talk", JOY_BUTTON_DPAD_LEFT]]:
+	for pair2 in [["weapon_next", JOY_BUTTON_DPAD_DOWN], ["gear", JOY_BUTTON_DPAD_UP], ["skip", JOY_BUTTON_DPAD_RIGHT], ["talk", JOY_BUTTON_DPAD_LEFT]]:
 		var gb := InputEventJoypadButton.new()
 		gb.button_index = pair2[1]
 		InputMap.action_add_event(pair2[0], gb)

@@ -58,6 +58,7 @@ func _define_buttons() -> void:
 		{"id": "horn", "label": "HORN", "action": "horn", "pos": Vector2(-380, -80), "r": 36.0, "modes": ["car"], "kind": "hold", "anchor": "br"},
 		{"id": "left", "label": "<", "action": "move_left", "pos": Vector2(105, -115), "r": 62.0, "modes": ["car_arrows"], "kind": "hold", "anchor": "bl"},
 		{"id": "right", "label": ">", "action": "move_right", "pos": Vector2(255, -115), "r": 62.0, "modes": ["car_arrows"], "kind": "hold", "anchor": "bl"},
+		{"id": "wpn", "label": "WPN", "action": "weapon_next", "pos": Vector2(-390, -270), "r": 36.0, "modes": ["foot"], "kind": "hold", "anchor": "br"},
 		{"id": "talk", "label": "TALK", "action": "talk", "pos": Vector2(-380, -150), "r": 44.0, "modes": ["foot"], "kind": "hold", "anchor": "br"},
 		{"id": "gear", "label": "D", "action": "gear", "pos": Vector2(-385, -205), "r": 38.0, "modes": ["car"], "kind": "hold", "anchor": "br"},
 		{"id": "phone", "label": "PHONE", "action": "phone", "pos": Vector2(-44, 120), "r": 34.0, "modes": ["foot", "car", "ride"], "kind": "hold", "anchor": "tr"},
@@ -302,6 +303,8 @@ func _draw() -> void:
 				draw_circle(c, r2, fill)
 		if b.id == "enter" and Game.player and Game.player.nearby_vehicle and Game.player.nearby_vehicle.locked:
 			label = "STEAL"
+		if b.id == "punch" and Game.player:
+			label = "SHOOT" if WeaponData.is_gun(Game.player.weapon) else ("PUNCH" if Game.player.weapon == "fists" else "HIT")
 		var fs := int(clampf(r2 * 0.36, 14, 30))
 		var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_string(_font, c + Vector2(-tw * 0.5, fs * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, minf(1.0, alpha + 0.35)))

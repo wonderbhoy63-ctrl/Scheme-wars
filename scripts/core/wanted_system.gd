@@ -17,6 +17,10 @@ var heat := 0.0
 var level := 0
 var unseen_time := 0.0
 var flashing := false
+## True once the PoliceManager is running (it works out who can see Mick).
+var external_tick := false
+## After the stars go up, the polis need time to arrive: no evading until then.
+var grace := 0.0
 
 
 static func stars_for(h: float) -> int:
@@ -55,6 +59,11 @@ func tick(dt: float, seen: bool) -> void:
 	if seen:
 		unseen_time = 0.0
 		flashing = false
+		grace = 0.0
+		return
+	if grace > 0.0:
+		grace -= dt
+		flashing = false
 		return
 	unseen_time += dt
 	flashing = true
@@ -73,6 +82,8 @@ func _set_level(l: int) -> void:
 	l = clampi(l, 0, 5)
 	if l == level:
 		return
+	if l > level:
+		grace = 14.0 + 4.0 * l
 	level = l
 	if is_inside_tree():
 		Game.wanted_level = level
@@ -80,5 +91,17 @@ func _set_level(l: int) -> void:
 
 
 func _process(dt: float) -> void:
-	# Until the polis module lands, treat Mick as unseen (stars fade with time).
-	tick(dt, false)
+	if not external_tick:
+		tick(dt, false)
+
+
+## A change of clothes while out of sight: the polis lose the description.
+func change_clothes() -> void:
+	if level == 0:
+		return
+	if flashing or level <= 2:
+		if level <= 2:
+			clear()
+		else:
+			heat = THRESHOLDS[level - 1]
+			_set_level(level - 1)

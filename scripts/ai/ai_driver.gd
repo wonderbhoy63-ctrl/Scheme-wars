@@ -17,6 +17,8 @@ var done := false
 
 ## Wandering traffic: keeps extending its own route at random junctions.
 var wander := false
+## Multiplier on how long we wait behind something before honking/squeezing past.
+var patience := 1.0
 var _w_edge := -1
 var _w_dir := 1
 var _speeds := PackedFloat32Array()
@@ -33,6 +35,15 @@ func start(v: Vehicle, p: PackedVector3Array) -> void:
 	path = p
 	idx = 0
 	done = false
+	# Skip points that are already behind us (replans start where we are).
+	var f := -v.global_basis.z
+	while idx < path.size() - 2:
+		var to := path[idx] - v.global_position
+		to.y = 0.0
+		if to.length() < 15.0 and to.dot(f) < 0.5:
+			idx += 1
+		else:
+			break
 	v.set_driver(self)
 	v.handbrake = false
 	v.gear = 1
@@ -163,11 +174,11 @@ func _physics_process(dt: float) -> void:
 	if _blocked:
 		want = 0.0
 		_blocked_t += dt
-		var patience := 4.0 if wander else 1.0
-		if _blocked_t > 1.5 * patience and not _honked:
+		var patience_k := (4.0 if wander else 1.0) * patience
+		if _blocked_t > 1.5 * patience_k and not _honked:
 			_honked = true
 			vehicle.horn()
-		if _blocked_t > 3.5 * patience:
+		if _blocked_t > 3.5 * patience_k:
 			# Squeeze round it: back up a touch, then go regardless.
 			_blocked_t = 0.0
 			_honked = false

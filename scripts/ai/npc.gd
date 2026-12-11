@@ -283,6 +283,7 @@ func _update_brain() -> void:
 
 
 var _pending_crime := ""
+var _provoked := false
 
 func _set_state(s: String) -> void:
 	state = s
@@ -317,6 +318,9 @@ func _fight_think() -> void:
 			_set_state("flee")
 		return
 	if _attack_cd > 0.0:
+		return
+	# The polis try to lift you at low stars rather than batter you.
+	if kind == "police" and weapon == "fists" and target == Game.player and Game.wanted_level <= 2 and not _provoked:
 		return
 	var w: Dictionary = WeaponData.TYPES[weapon]
 	if WeaponData.is_gun(weapon):
@@ -432,6 +436,7 @@ func take_hit(amount: float, from: Vector3, attacker: Node, kind_: String) -> vo
 		Game.audio.play_at("hit", global_position, 0.0, randf_range(0.85, 1.1))
 	# Report the crime (the wanted system decides who saw it).
 	if attacker == Game.player:
+		_provoked = true
 		var crime := "assault" if kind_ == "punch" else "assault_weapon"
 		if kind == "police":
 			crime = "cop_assault"

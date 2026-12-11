@@ -90,10 +90,66 @@ func _ready() -> void:
 	var peds := PedManager.new()
 	peds.name = "Peds"
 	add_child(peds)
+	var polis := PoliceManager.new()
+	polis.name = "Polis"
+	add_child(polis)
+	_place_pickups()
 
 	await get_tree().process_frame
 	hud.hide_loading()
 	_opening_scene(hud)
+
+
+## Weapons, Girder and armour lying about the city. Each comes back a
+## few minutes after it's lifted.
+const PICKUP_SPOTS := [
+	["titan_crane", "bottle", 3, Vector3(14, 0, 10)],
+	["dalmuir", "bat", 1, Vector3(-12, 0, 8)],
+	["dalmuir", "health", 1, Vector3(10, 0, -14)],
+	["clydebank_station", "knife", 1, Vector3(8, 0, 12)],
+	["barrowland", "knife", 1, Vector3(-10, 0, 6)],
+	["peoples_palace", "pistol", 36, Vector3(20, 0, 15)],
+	["riverside_museum", "pistol", 24, Vector3(-18, 0, 12)],
+	["byres_road", "bat", 1, Vector3(6, 0, 20)],
+	["central_station", "armour", 1, Vector3(15, 0, -10)],
+	["queen_street", "health", 1, Vector3(-12, 0, 10)],
+	["hydro", "shotgun", 18, Vector3(-25, 0, 20)],
+	["cathedral", "health", 1, Vector3(15, 0, 12)],
+	["armadillo", "smg", 90, Vector3(30, 0, -20)],
+	["kelvingrove", "armour", 1, Vector3(-20, 0, -15)],
+	["glasgow_airport", "health", 1, Vector3(25, 0, 25)],
+]
+var _pickups: Array = []   # [Pickup or null, respawn_at_msec]
+
+
+func _place_pickups() -> void:
+	for i in PICKUP_SPOTS.size():
+		_pickups.append([null, 0])
+	var t := Timer.new()
+	t.wait_time = 5.0
+	t.autostart = true
+	t.timeout.connect(_refresh_pickups)
+	add_child(t)
+	_refresh_pickups()
+
+
+func _refresh_pickups() -> void:
+	var now := Time.get_ticks_msec()
+	for i in PICKUP_SPOTS.size():
+		var spot: Array = PICKUP_SPOTS[i]
+		var rec: Array = _pickups[i]
+		if rec[0] != null and is_instance_valid(rec[0]):
+			continue
+		if rec[0] != null:
+			# Just collected: come back in 4 minutes.
+			rec[0] = null
+			rec[1] = now + 240000
+		if now < int(rec[1]):
+			continue
+		var at: Vector3 = city.find_open_spot(city.landmark(spot[0]) + spot[3], 0.6, 40.0)
+		var pk := Pickup.spawn(self, at, spot[1], spot[2])
+		pk.global_position = at
+		rec[0] = pk
 
 
 ## Prologue "Whit's Fur Ye'll No' Go By Ye" (storyboard in docs/STORY.md).
