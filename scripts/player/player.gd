@@ -11,6 +11,8 @@ const ENTER_RANGE := 4.5
 
 var model: CharacterModel
 var vehicle: Vehicle = null
+## The vehicle Mick is a passenger in (taxi), or null.
+var riding: Vehicle = null
 var nearby_vehicle: Vehicle = null
 var health := 100.0
 var armour := 0.0
@@ -53,8 +55,22 @@ func _physics_process(dt: float) -> void:
 		move_and_slide()
 		model.set_motion(0.0, false)
 		return
+	if riding:
+		if not is_instance_valid(riding):
+			stop_riding()
+			return
+		global_position = riding.global_position
+		return
 	if vehicle:
 		_drive(dt)
+	elif Game.phone_open:
+		# Phone up: stand still and look at it.
+		velocity.x = move_toward(velocity.x, 0.0, dt * 20.0)
+		velocity.z = move_toward(velocity.z, 0.0, dt * 20.0)
+		if not is_on_floor():
+			velocity.y -= GRAVITY * dt
+		move_and_slide()
+		model.set_motion(0.0, false)
 	else:
 		_on_foot(dt)
 	_scan_timer -= dt
@@ -161,6 +177,38 @@ func enter_vehicle(v: Vehicle) -> void:
 		(v.get_node("Model").get_meta("rider") as Node3D).visible = true
 	_interact_cd = 0.5
 	Events.player_entered_vehicle.emit(v)
+
+
+## Sit in the back of a vehicle someone else is driving (taxis).
+func ride(v: Vehicle) -> void:
+	riding = v
+	nearby_vehicle = null
+	_shape.disabled = true
+	model.visible = false
+	velocity = Vector3.ZERO
+	if Game.audio:
+		Game.audio.play_at("door", v.global_position)
+	if Game.touch:
+		Game.touch._set_mode("ride")
+
+
+func stop_riding() -> void:
+	if riding == null:
+		return
+	var v := riding
+	riding = null
+	var side := v.global_basis.x
+	var at := v.global_position - side * (float(v.def.size.x) * 0.5 + 0.9)
+	if Game.city:
+		at = Game.city.find_open_spot(at, 0.5, 12.0)
+	global_position = Vector3(at.x, maxf(at.y, 0.0) + 0.2, at.z)
+	_shape.disabled = false
+	model.visible = true
+	_interact_cd = 0.6
+	if Game.audio:
+		Game.audio.play_at("door", global_position)
+	if Game.touch:
+		Game.touch._set_mode("foot")
 
 
 func exit_vehicle() -> void:

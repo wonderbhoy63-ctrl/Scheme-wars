@@ -25,6 +25,9 @@ var _hotwire_vehicle: Vehicle = null
 var _hotwire_label: RichTextLabel
 var _hotwire_bar: ProgressBar
 var _loading: ColorRect
+var _gps_label: Label
+var _scale: BehaviourBar
+var _fade: ColorRect
 
 var _notify_time := 0.0
 var _district_time := 0.0
@@ -103,6 +106,9 @@ func _build_status() -> void:
 	_stars = WantedStars.new()
 	_stars.custom_minimum_size = Vector2(220, 34)
 	box.add_child(_stars)
+	_scale = BehaviourBar.new()
+	_scale.custom_minimum_size = Vector2(220, 34)
+	box.add_child(_scale)
 
 
 func _build_texts() -> void:
@@ -151,6 +157,12 @@ func _build_texts() -> void:
 	_speed.size = Vector2(200, 50)
 	_speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
+	_gps_label = _label("", _ls(22, Color(0.55, 0.85, 1.0), 6))
+	_gps_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_gps_label.position = Vector2(-330, 62)
+	_gps_label.size = Vector2(660, 34)
+	_gps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
 	_vehicle_name = _label("", _ls(30, Color(0.8, 0.9, 1.0), 8))
 	_vehicle_name.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_vehicle_name.position = Vector2(-620, -380)
@@ -178,7 +190,7 @@ func _build_loading() -> void:
 	_loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_loading.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_loading)
-	var title := _label("THE SCHEME", _ls(64, Color(0.95, 0.8, 0.45), 0), _loading)
+	var title := _label("SCHEME WARS", _ls(64, Color(0.95, 0.8, 0.45), 0), _loading)
 	title.set_anchors_preset(Control.PRESET_CENTER)
 	title.position = Vector2(-400, -80)
 	title.size = Vector2(800, 80)
@@ -188,6 +200,23 @@ func _build_loading() -> void:
 	sub.position = Vector2(-400, 10)
 	sub.size = Vector2(800, 40)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## Quick fade to a colour and back (taxi skips, camera flash).
+func fade(seconds: float, col := Color.BLACK) -> void:
+	if _fade == null:
+		_fade = ColorRect.new()
+		_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_fade)
+	_fade.color = col
+	_fade.modulate.a = 0.0
+	_fade.visible = true
+	var tw := create_tween()
+	tw.tween_property(_fade, "modulate:a", 1.0, seconds)
+	tw.tween_interval(0.25)
+	tw.tween_property(_fade, "modulate:a", 0.0, seconds + 0.2)
+	tw.tween_callback(_fade.hide)
 
 
 func hide_loading() -> void:
@@ -240,6 +269,8 @@ func _process(delta: float) -> void:
 	_vehicle_name_time -= delta
 	_vehicle_name.modulate.a = clampf(_vehicle_name_time, 0.0, 1.0)
 	_stars.queue_redraw()
+	_scale.queue_redraw()
+	_gps_label.text = Game.gps.instruction if Game.gps else ""
 	# Subtitles.
 	_subtitle_time -= delta
 	if _subtitle_time <= 0.0:
@@ -517,6 +548,33 @@ func _end_hotwire(success: bool, cancelled := false) -> void:
 		Game.player.enter_vehicle(v)
 	elif not cancelled:
 		notify("Wrong wire! The alarm's screamin'. Try again or leg it.", 3.0)
+
+
+## The Guid Cunt <-> Cunt Cunt bar (Sound <-> Roaster in streamer mode).
+class BehaviourBar extends Control:
+	func _draw() -> void:
+		var b = Game.behaviour
+		if b == null:
+			return
+		var labels := BehaviourScale.labels()
+		var w := size.x
+		var y := 20.0
+		var bar := Rect2(0, y, w, 9)
+		# Gold/green on the left (good), crimson on the right (bad).
+		var steps := 20
+		for i in steps:
+			var t := float(i) / float(steps - 1)
+			var c := Color(0.95, 0.8, 0.2).lerp(Color(0.25, 0.8, 0.3), clampf(t * 2.0, 0.0, 1.0)) if t < 0.5 else Color(0.25, 0.8, 0.3).lerp(Color(0.85, 0.08, 0.1), (t - 0.5) * 2.0)
+			c = Color(0.4, 0.4, 0.4) if absf(t - 0.5) < 0.02 else c
+			draw_rect(Rect2(bar.position.x + w * i / steps, y, w / steps + 0.5, 9), c)
+		draw_rect(bar, Color(0, 0, 0, 0.9), false, 1.5)
+		var v: float = b.value
+		var mx := w * (0.5 - v / 200.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(mx - 7, y - 8), Vector2(mx + 7, y - 8), Vector2(mx, y + 2)]), Color.WHITE)
+		var font := ThemeDB.fallback_font
+		draw_string(font, Vector2(0, 14), labels[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.95, 0.85, 0.4))
+		var rw := font.get_string_size(labels[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		draw_string(font, Vector2(w - rw, 14), labels[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.35, 0.3))
 
 
 ## Draws the five wanted stars (Game.wanted_level filled).

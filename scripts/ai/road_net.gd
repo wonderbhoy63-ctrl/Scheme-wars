@@ -11,7 +11,7 @@ const CELL := 100.0
 const CLASS_SPEED := [27.0, 20.0, 14.0, 13.0, 12.0, 9.5, 6.0]
 
 static var nodes := PackedVector2Array()
-static var adj: Array = []                 # node -> PackedInt32Array of edges
+static var adj: Array = []                 # node -> Array of edge ids
 static var e_a := PackedInt32Array()
 static var e_b := PackedInt32Array()
 static var e_cls := PackedInt32Array()
@@ -19,7 +19,7 @@ static var e_hw := PackedFloat32Array()
 static var e_pts: Array = []               # edge -> PackedVector2Array
 static var e_cum: Array = []               # edge -> PackedFloat32Array
 static var signal_nodes := {}              # node -> true
-static var grid := {}                      # Vector2i -> PackedInt32Array
+static var grid := {}                      # Vector2i -> Array of edge ids
 static var loaded := false
 
 
@@ -38,7 +38,7 @@ static func load_net() -> void:
 		nodes[i] = Vector2(float(n[i * 2]) * 0.1, float(n[i * 2 + 1]) * 0.1)
 	adj.resize(nodes.size())
 	for i in adj.size():
-		adj[i] = PackedInt32Array()
+		adj[i] = []
 	var edges: Array = data.e
 	for ei in edges.size():
 		var e: Array = edges[ei]
@@ -57,8 +57,10 @@ static func load_net() -> void:
 		e_hw.append(float(e[3]) * 0.1)
 		e_pts.append(pts)
 		e_cum.append(cum)
-		(adj[int(e[0])] as PackedInt32Array).append(ei)
-		(adj[int(e[1])] as PackedInt32Array).append(ei)
+		# Plain Arrays: appending to a packed array fetched from a container
+		# only changes a copy, which left the whole network empty.
+		(adj[int(e[0])] as Array).append(ei)
+		(adj[int(e[1])] as Array).append(ei)
 		# Spatial grid by the cells the polyline passes through.
 		var seen := {}
 		for p in pts:
@@ -66,8 +68,8 @@ static func load_net() -> void:
 			if not seen.has(c):
 				seen[c] = true
 				if not grid.has(c):
-					grid[c] = PackedInt32Array()
-				(grid[c] as PackedInt32Array).append(ei)
+					grid[c] = []
+				(grid[c] as Array).append(ei)
 	for s in data.get("s", []):
 		signal_nodes[int(s)] = true
 
@@ -167,7 +169,7 @@ static func end_node(e: int, dir: int) -> int:
 ## otherwise the edge leading closest to target (greedy pursuit).
 ## Returns [edge, dir] or [] (dead end: caller turns round).
 static func next_edge(node: int, from_edge: int, target: Vector2, rng: RandomNumberGenerator) -> Array:
-	var options: PackedInt32Array = adj[node]
+	var options: Array = adj[node]
 	var best: Array = []
 	var best_score := INF
 	for e in options:

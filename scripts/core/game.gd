@@ -16,6 +16,11 @@ var day_night = null
 var audio = null
 var wanted: WantedSystem = null
 var voice = null
+var main = null
+var taxi = null
+var phone = null
+var behaviour = null
+var gps = null
 
 ## True while a cutscene is playing (player input is ignored).
 var in_cutscene := false
@@ -25,6 +30,15 @@ var using_gamepad := false
 
 # --- State -------------------------------------------------------------------
 var cash: int = 250
+## Money in Mick's Brassic Bank account (safe if he dies or gets lifted).
+var bank: float = 420.0
+var bank_log: Array = []
+## True while the phone is up: Mick stands still and the touch buttons hide.
+var phone_open := false
+## The GPS route being shown on the minimap (lane points), if any.
+var gps_path := PackedVector3Array()
+## Map pin dropped on the phone map (Vector3.INF when none).
+var map_pin: Vector3 = Vector3.INF
 ## 0-5 police stars. Driven by the wanted system (later module).
 var wanted_level: int = 0
 ## Hours, 0-24. The game starts on a long summer evening.
@@ -50,6 +64,7 @@ var settings := {
 	"music_volume": 0.8,
 	"sfx_volume": 1.0,
 	"voices": true,           # spoken dialogue (text-to-speech placeholder)
+	"streamer_mode": false,   # behaviour bar reads Sound / Roaster
 }
 
 

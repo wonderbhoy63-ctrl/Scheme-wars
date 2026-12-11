@@ -62,7 +62,7 @@ func _physics_process(dt: float) -> void:
 	var target_pos: Vector3
 	var length := 4.2
 	var fov := 68.0
-	var v := p.vehicle
+	var v := p.vehicle if p.vehicle else p.riding
 	if v:
 		var size: Vector3 = v.def.size
 		target_pos = v.global_position + Vector3(0, size.y + 0.4, 0)

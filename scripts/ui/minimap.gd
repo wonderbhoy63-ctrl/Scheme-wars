@@ -46,6 +46,28 @@ func _draw() -> void:
 	draw_set_transform(centre, yaw, Vector2.ONE * k * MAP_MPP)
 	draw_texture_rect_region(_tex, Rect2(src.position - t_origin, src.size), src)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# GPS route (sat-nav line).
+	var path := Game.gps_path
+	if path.size() > 1:
+		var pts := PackedVector2Array()
+		var started := false
+		for i in path.size():
+			var w := Vector2(path[i].x, path[i].z)
+			if w.distance_to(origin) > reach * 1.6:
+				if started:
+					break
+				continue
+			started = true
+			pts.append(_to_map(w, origin, yaw, k) + shift)
+		if pts.size() > 1:
+			draw_polyline(pts, Color(0, 0, 0, 0.6), 7.0, true)
+			draw_polyline(pts, Color(0.15, 0.6, 1.0), 4.5, true)
+	if Game.map_pin != Vector3.INF:
+		var pm := _to_map(Vector2(Game.map_pin.x, Game.map_pin.z), origin, yaw, k) + shift
+		pm.x = clampf(pm.x, 8, size.x - 8)
+		pm.y = clampf(pm.y, 8, map_h - 8)
+		draw_circle(pm, 7, Color.BLACK)
+		draw_circle(pm, 5.5, Color(0.9, 0.15, 0.15))
 	# Blips (missions, safehouse).
 	for bl in blips:
 		var bp: Vector3 = bl.pos
@@ -60,6 +82,8 @@ func _draw() -> void:
 	var facing: float
 	if Game.player.vehicle:
 		facing = Game.player.vehicle.global_rotation.y
+	elif Game.player.riding:
+		facing = Game.player.riding.global_rotation.y
 	else:
 		facing = Game.player.model.global_rotation.y
 	var rel := yaw - facing

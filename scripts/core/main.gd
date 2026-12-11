@@ -4,11 +4,17 @@ extends Node3D
 
 var city: CityStreamer
 var spawner: VehicleSpawner
+## Mick's flat in Dalmuir (the safehouse).
+var home_pos := Vector3.ZERO
 
 
 func _ready() -> void:
+	Game.main = self
 	Game.wanted = WantedSystem.new()
 	add_child(Game.wanted)
+	add_child(BehaviourScale.new())
+	add_child(GPS.new())
+	add_child(TaxiService.new())
 	var audio := AudioManager.new()
 	audio.name = "Audio"
 	add_child(audio)
@@ -72,6 +78,12 @@ func _ready() -> void:
 	touch_layer.layer = 4
 	add_child(touch_layer)
 	touch_layer.add_child(TouchControls.new())
+	var phone_layer := CanvasLayer.new()
+	phone_layer.layer = 6
+	add_child(phone_layer)
+	phone_layer.add_child(Phone.new())
+	home_pos = city.find_open_spot(city.landmark("dalmuir"), 1.0, 80.0)
+	RoadNet.load_net()
 
 	await get_tree().process_frame
 	hud.hide_loading()
