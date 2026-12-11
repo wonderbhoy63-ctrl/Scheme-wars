@@ -91,7 +91,17 @@ func _mesh(parent: Node3D, mesh: Mesh, pos: Vector3, m: Material, scale_ := Vect
 	mi.material_override = m
 	mi.position = pos
 	mi.scale = scale_
-	mi.visibility_range_end = 140.0
+	# Wee details (eyes, brows, ears, buttons) only matter up close: skipping
+	# them further away saves phones hundreds of draw calls in a crowd.
+	var big: float = (mesh.get_aabb().size * scale_).abs()[(mesh.get_aabb().size * scale_).abs().max_axis_index()]
+	if big < 0.09:
+		mi.visibility_range_end = 16.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif big < 0.22:
+		mi.visibility_range_end = 45.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		mi.visibility_range_end = 140.0
 	parent.add_child(mi)
 	return mi
 

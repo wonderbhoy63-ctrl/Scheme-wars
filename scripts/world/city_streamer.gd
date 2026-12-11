@@ -75,13 +75,38 @@ func build() -> void:
 	Landmarks.build(self)
 
 
-## Build everything around a point right now (used at start-up and on teleports).
+## Build the ground around a point right now (start-up and teleports). Only
+## the near tiles are built at once; the rest stream in over the next frames,
+## so the phone never freezes long enough for Android to kill the game.
+const LOAD_NOW_RADIUS := 260.0
+
+
 func load_around(p: Vector3) -> void:
 	_focus = p
 	_update_wanted_tiles()
-	while not _queue.is_empty():
-		var job: Array = _queue.pop_front()
-		_build_job(job)
+	_queue.sort_custom(func(a, b): return _tile_dist(a[0], p.x, p.z) < _tile_dist(b[0], p.x, p.z))
+	var later: Array = []
+	for job in _queue:
+		if _tile_dist(job[0], p.x, p.z) < LOAD_NOW_RADIUS:
+			_build_job(job)
+		else:
+			later.append(job)
+	_queue = later
+
+
+## Make sure the tiles under a spot have solid ground, without moving the
+## streaming focus (spawning or rescuing someone away from Mick).
+func ensure_ground(p: Vector3, radius := 0.0) -> void:
+	var lo := Vector2i(floori((p.x - radius) / TILE), floori((p.z - radius) / TILE))
+	var hi := Vector2i(floori((p.x + radius) / TILE), floori((p.z + radius) / TILE))
+	for ix in range(lo.x, hi.x + 1):
+		for iz in range(lo.y, hi.y + 1):
+			var key := Vector2i(ix, iz)
+			if not tile_set.has(key):
+				continue
+			var rec = tiles.get(key)
+			if rec == null or int(rec.level) < 2:
+				_build_job([key, 2])
 
 
 ## Is the ground at this point solid right now? Ground collision only exists
@@ -197,14 +222,28 @@ func _make_meshes() -> void:
 		[[0.14, 0.06, 6.5, Vector3(0, 3.25, 0), Basis()]],
 		[[Vector3(0, 4.2, 0), Vector3(1.4, 1.6, 1.4)], [Vector3(0.2, 5.4, 0.1), Vector3(1.2, 1.8, 1.2)], [Vector3(-0.1, 6.6, 0), Vector3(0.9, 1.6, 0.9)]],
 		crown, birch_bark, tm)
+	# Cheap far-away versions of the trees: a trunk and two leaf blobs, no shadows.
+	var far_crown := SphereMesh.new()
+	far_crown.radius = 1.0
+	far_crown.height = 2.0
+	far_crown.radial_segments = 7
+	far_crown.rings = 3
+	_meshes.tree_far = _tree_mesh(
+		[[0.22, 0.14, 3.4, Vector3(0, 1.7, 0), Basis()]],
+		[[Vector3(0, 4.4, 0), Vector3(3.0, 2.4, 3.0)], [Vector3(0.2, 5.7, -0.1), Vector3(2.1, 1.9, 2.1)]],
+		far_crown, bark_mat, tm)
+	_meshes.birch_far = _tree_mesh(
+		[[0.14, 0.06, 6.5, Vector3(0, 3.25, 0), Basis()]],
+		[[Vector3(0, 4.6, 0), Vector3(1.5, 2.2, 1.5)], [Vector3(0.1, 6.3, 0), Vector3(1.1, 1.8, 1.1)]],
+		far_crown, birch_bark, tm)
 	# Shrub / hedge clump: three squashed low-poly blobs.
 	var bs := SurfaceTool.new()
 	bs.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var blob := SphereMesh.new()
 	blob.radius = 0.5
 	blob.height = 0.8
-	blob.radial_segments = 7
-	blob.rings = 4
+	blob.radial_segments = 6
+	blob.rings = 3
 	bs.set_color(Color(1, 1, 1))
 	for c in [[Vector3(0, 0.45, 0), Vector3(1.6, 1.1, 1.3)], [Vector3(0.45, 0.35, 0.25), Vector3(1.1, 0.9, 1.0)], [Vector3(-0.4, 0.38, -0.2), Vector3(1.2, 0.95, 1.1)]]:
 		bs.append_from(blob, 0, Transform3D(Basis.from_scale(c[1]), c[0]))
@@ -906,8 +945,8 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 			else:
 				keep_x.append(mm_x[ti])
 				keep_c.append(mm_c[ti])
-		_add_multimesh(rec, origin, _meshes.tree, keep_x, keep_c, 300.0, true)
-		_add_multimesh(rec, origin, _meshes.birch, bx_x, bx_c, 260.0, true)
+		_add_lod_trees(rec, origin, _meshes.tree, _meshes.tree_far, keep_x, keep_c, 300.0)
+		_add_lod_trees(rec, origin, _meshes.birch, _meshes.birch_far, bx_x, bx_c, 260.0)
 	# Shrubs and garden hedges (no collision: Mick can barge through).
 	if d.has("bush"):
 		var bu: Array = d.bush
@@ -923,7 +962,7 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 				leaf = Color(0.5, 0.42, 0.12)   # whin / gorse going yellow
 			bc.append(leaf)
 			i += 3
-		_add_multimesh(rec, origin, _meshes.bush, bx, bc, 170.0, false)
+		_add_multimesh(rec, origin, _meshes.bush, bx, bc, 150.0, false)
 	# Street lamps.
 	if d.has("lamps"):
 		var lp: Array = d.lamps
@@ -1358,6 +1397,49 @@ func _add_multimesh(rec: Dictionary, origin: Vector3, mesh: Mesh, xforms: Array,
 	(rec.extras as Array).append(mmi)
 
 
+## Trees in 125 m cells: the detailed tree with shadows close up, a cheap one
+## with no shadows further away. Keeps phones from drowning in leaves.
+const TREE_CELL := 125.0
+const TREE_NEAR := 150.0
+
+
+func _add_lod_trees(rec: Dictionary, origin: Vector3, near_mesh: Mesh, far_mesh: Mesh, xforms: Array, colors: Array, far_end: float) -> void:
+	if xforms.is_empty():
+		return
+	var cells := {}
+	for i in xforms.size():
+		var o: Vector3 = (xforms[i] as Transform3D).origin
+		var k := Vector2i(floori(o.x / TREE_CELL), floori(o.z / TREE_CELL))
+		if not cells.has(k):
+			cells[k] = [[], []]
+		cells[k][0].append(xforms[i])
+		cells[k][1].append(colors[i])
+	var near_end: float = [90.0, 120.0, TREE_NEAR][clampi(int(Game.settings.graphics), 0, 2)]
+	for k in cells:
+		for far in [false, true]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = far_mesh if far else near_mesh
+			var xs: Array = cells[k][0]
+			mm.instance_count = xs.size()
+			for i in xs.size():
+				mm.set_instance_transform(i, xs[i])
+				mm.set_instance_color(i, cells[k][1][i])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.position = origin
+			if far:
+				mmi.visibility_range_begin = near_end
+				mmi.visibility_range_end = far_end
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			else:
+				mmi.visibility_range_end = near_end
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			add_child(mmi)
+			(rec.extras as Array).append(mmi)
+
+
 func _add_concave(rec: Dictionary, faces: PackedVector3Array) -> void:
 	if faces.is_empty():
 		return
@@ -1397,7 +1479,7 @@ func inside_building(p: Vector3) -> bool:
 
 
 func find_open_spot(p: Vector3, clearance := 0.8, max_radius := 60.0) -> Vector3:
-	load_around(p)
+	ensure_ground(p, minf(max_radius, 60.0))
 	var space := get_world_3d().direct_space_state
 	var sphere := SphereShape3D.new()
 	sphere.radius = clearance

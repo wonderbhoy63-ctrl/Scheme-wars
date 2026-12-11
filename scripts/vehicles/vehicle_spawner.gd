@@ -120,7 +120,7 @@ func _someone_on(p: Vector3) -> bool:
 # --- Stand-in parked cars ------------------------------------------------------
 const REAL_RADIUS := 70.0     # parked cars this close are real: solid and stealable
 const REAL_DROP := 120.0      # unmoved ones further than this go back to stand-ins
-const GHOST_RANGE := 260.0
+const GHOST_RANGE := 200.0
 const SPOT_TYPES := {"hatchback": 0.38, "saloon": 0.3, "cab": 0.07, "van": 0.19, "motorbike": 0.06}
 var _taken := {}              # spot id -> true once its car was driven off or wrecked
 var _ghost_mm := {}           # type -> MultiMeshInstance3D
@@ -156,6 +156,8 @@ func _ghost_for(t: String) -> MultiMeshInstance3D:
 	mmi.top_level = true
 	mmi.visibility_range_end = GHOST_RANGE
 	mmi.visibility_range_end_margin = 20.0
+	# Far parked cars don't need shadows: halves their cost on a phone.
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 	_ghost_mm[t] = mmi
 	return mmi

@@ -58,12 +58,24 @@ func _process(dt: float) -> void:
 			_despawn(i)
 
 
+var _spot_cache := {}
+
+
+## Where a busker / seller / van stands. The rough spot is used for distance
+## checks; the exact safe spot is only worked out (once) when Mick is near,
+## because finding it means loading the ground there.
 func _spot_pos(sp: Array) -> Vector3:
 	var base: Vector3 = Game.city.landmark(sp[1])
 	if base == Vector3.ZERO:
 		return Vector3.INF
 	var p := base + Vector3(float(sp[2]), 0, float(sp[3]))
+	var key := "%s|%s|%s" % [sp[1], sp[2], sp[3]]
+	if _spot_cache.has(key):
+		return _spot_cache[key]
+	if Game.player == null or p.distance_to(Game.player.global_position) > RADIUS + 20.0:
+		return p
 	var ok: Vector3 = Game.city.find_open_spot(p, 1.2, 40.0)
+	_spot_cache[key] = ok
 	return ok
 
 
