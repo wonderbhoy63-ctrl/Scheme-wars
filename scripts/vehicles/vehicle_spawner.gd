@@ -168,6 +168,10 @@ var _ghost_sig := ""
 
 
 func _update_ghosts(pp: Vector3) -> void:
+	if Game.safe_mode:
+		for t in _ghost_mm:
+			(_ghost_mm[t] as MultiMeshInstance3D).multimesh.instance_count = 0
+		return
 	# Only redo the stand-ins when something changed: Mick moved a bit, a real
 	# car came or went, or tiles streamed in or out.
 	var sig := "%d|%d|%d" % [_spot_cars.size(), _taken.size(), city.parking_spots.size()]

@@ -499,6 +499,9 @@ func _on_menu(id: String) -> void:
 			return
 		"graphics":
 			s.graphics = (int(s.graphics) + 1) % 3
+			if Game.safe_mode:
+				Game.leave_safe_mode()
+				notify("Safe mode off. If the game stops on start-up again, it'll come back on by itself.", 5.0)
 		"fps":
 			s.fps60 = not s.fps60
 		"steer":

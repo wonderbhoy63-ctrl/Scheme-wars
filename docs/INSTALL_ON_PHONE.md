@@ -1,6 +1,6 @@
 # Installing Scheme Wars on your Android phone (test builds)
 
-1. Download `SchemeWars-v0.16.apk` to your phone.
+1. Download `SchemeWars-v0.17.apk` to your phone.
 2. Open it from your Downloads (or the notification).
 3. Android will ask to allow installs from this source (your browser or Files app). Tap **Settings**, switch **Allow from this source** on, then go back.
 4. Tap **Install**, then **Open**.

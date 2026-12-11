@@ -26,6 +26,7 @@ func _ready() -> void:
 	add_child(voice)
 	var hud := HUD.new()
 	add_child(hud)
+	Game.crumb("showing the loading screen")
 	# Let the loading screen draw before the heavy work starts.
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -41,6 +42,7 @@ func _ready() -> void:
 	add_child(day_night)
 	Game.day_night = day_night
 
+	Game.crumb("building the city")
 	city = CityStreamer.new()
 	city.name = "City"
 	add_child(city)
@@ -52,6 +54,7 @@ func _ready() -> void:
 	# A wide-open bit of quay, so the cutscene cameras have room.
 	var spawn_pos: Vector3 = city.find_open_spot(titan + Vector3(-10, 0, -30), 6.0, 120.0)
 
+	Game.crumb("loading the streets round the Titan")
 	spawner = VehicleSpawner.new()
 	spawner.name = "Vehicles"
 	spawner.city = city
@@ -70,6 +73,7 @@ func _ready() -> void:
 	var car := spawner.spawn("hatchback", car_pos + Vector3(0, 0.3, 0), face_yaw + PI * 0.5, Color(0.42, 0.5, 0.36))
 	car.is_player_owned = true
 
+	Game.crumb("adding the camera")
 	var rig := CameraRig.new()
 	rig.name = "CameraRig"
 	add_child(rig)
@@ -87,6 +91,7 @@ func _ready() -> void:
 	home_pos = city.find_open_spot(city.landmark("dalmuir"), 1.0, 80.0)
 	hud.minimap.blips.append({"pos": home_pos, "color": Color(0.95, 0.8, 0.2), "label": "H"})
 	_build_home_door(home_pos)
+	Game.crumb("loading traffic and people")
 	RoadNet.load_net()
 	var traffic := TrafficManager.new()
 	traffic.name = "Traffic"
@@ -102,7 +107,9 @@ func _ready() -> void:
 	add_child(polis)
 	_place_pickups()
 
+	Game.crumb("drawing the first picture")
 	await get_tree().process_frame
+	_boot_watch()
 	# A saved game carries on from Mick's close in Dalmuir.
 	if SaveGame.has_save():
 		SaveGame.load_game()
@@ -280,3 +287,16 @@ func _until_knocked(who: Node) -> void:
 	who.knocked_down.connect(func(): done[0] = true)
 	while not done[0] and is_instance_valid(who):
 		await get_tree().create_timer(0.2).timeout
+
+
+## Start-up recorder: once the game has run for a while, mark the start as good.
+## If last start failed, say where on screen so it can be reported.
+func _boot_watch() -> void:
+	if Game.boot_report != "":
+		var msg := "Last time the game shut down while %s.\nSafe mode is on (Low graphics%s). Send Claude a screenshot of this." % [Game.boot_report, ", simple renderer" if int(Game.settings.safe_level) >= 2 else ""]
+		if Game.boot_log != "":
+			msg += "\n" + Game.boot_log
+		Events.notify.emit(msg, 25.0)
+	Game.crumb("running the game")
+	await get_tree().create_timer(20.0).timeout
+	Game.crumb("running")

@@ -60,6 +60,7 @@ var look_delta: Vector2 = Vector2.ZERO
 
 var settings := {
 	"graphics": 1,            # 0 Low, 1 Medium, 2 High
+	"safe_level": 0,          # 1 = trimmed after a failed start, 2 = also the simpler OpenGL renderer
 	"fps60": false,
 	"steer_mode": "stick",    # stick, arrows, tilt
 	"left_handed": false,
@@ -80,6 +81,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input_map()
 	load_settings()
+	_boot_check()
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	if not Input.get_connected_joypads().is_empty():
 		using_gamepad = true
@@ -317,3 +319,69 @@ func _setup_input_map() -> void:
 		jm.axis = pad_axes[action][0]
 		jm.axis_value = pad_axes[action][1]
 		InputMap.action_add_event(action, jm)
+
+
+# --- Start-up recorder and safe mode ------------------------------------------
+## Each start-up step is written to a wee file as it happens. If the phone
+## kills the game, the next start knows where it got to, says so on screen,
+## and starts in safe mode: Low graphics and no extra crowds; after a second
+## failed start it also switches to the simpler OpenGL graphics.
+const BOOT_PATH := "user://boot.txt"
+const OVERRIDE_PATH := "user://override.cfg"
+var safe_mode := false
+var boot_report := ""
+var boot_log := ""
+
+
+func _boot_check() -> void:
+	var prev := ""
+	if FileAccess.file_exists(BOOT_PATH):
+		prev = FileAccess.get_file_as_string(BOOT_PATH).strip_edges()
+	if prev != "" and prev != "running":
+		boot_report = prev
+		boot_log = _last_log_errors()
+		settings.safe_level = mini(int(settings.safe_level) + 1, 2)
+		settings.graphics = 0
+		if int(settings.safe_level) >= 2:
+			var f := FileAccess.open(OVERRIDE_PATH, FileAccess.WRITE)
+			if f:
+				f.store_string('[rendering]\nrenderer/rendering_method="gl_compatibility"\nrenderer/rendering_method.mobile="gl_compatibility"\n')
+		save_settings()
+		apply_settings()
+	safe_mode = int(settings.safe_level) >= 1
+	crumb("starting up")
+
+
+func crumb(stage: String) -> void:
+	var f := FileAccess.open(BOOT_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(stage)
+	print("[start-up] ", stage)
+
+
+## Leave safe mode (picking a graphics level by hand does this).
+func leave_safe_mode() -> void:
+	settings.safe_level = 0
+	safe_mode = false
+	if FileAccess.file_exists(OVERRIDE_PATH):
+		DirAccess.remove_absolute(OVERRIDE_PATH)
+
+
+## Error lines from the previous run's log, if Godot kept one.
+func _last_log_errors() -> String:
+	var dir := DirAccess.open("user://logs")
+	if dir == null:
+		return ""
+	var files := Array(dir.get_files())
+	files.sort()
+	files.reverse()
+	for fn in files:
+		if fn == "godot.log":
+			continue
+		var txt := FileAccess.get_file_as_string("user://logs/" + fn)
+		var lines: Array = []
+		for l in txt.split("\n"):
+			if l.begins_with("ERROR") or l.begins_with("SCRIPT ERROR") or l.contains("crash") or l.contains("signal"):
+				lines.append(l.substr(0, 110))
+		return "\n".join(lines.slice(maxi(0, lines.size() - 3)))
+	return ""

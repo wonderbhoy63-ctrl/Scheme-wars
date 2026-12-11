@@ -145,15 +145,51 @@ void fragment() {
 				float riser = step(v, 0.45);
 				float glaze = step(0.45, v) * step(v, 2.85) * (1.0 - step(0.97, fract(sf * 4.0)));
 				float door = step(0.42, sf) * step(sf, 0.58) * step(v, 2.4);
-				// Inside: shelves of stock in rows, a counter, the odd poster.
-				float shelf_row = floor((v - 0.45) / 0.42);
-				float shelf_line = step(0.88, fract((v - 0.45) / 0.42));
-				float stock_id = floor(u / 0.35);
-				vec3 stock = 0.3 + 0.6 * vec3(hash(vec2(stock_id, shelf_row + sid)), hash(vec2(stock_id + 7.0, shelf_row)), hash(vec2(stock_id, shelf_row + 3.0)));
-				vec3 inside = mix(stock * 0.55, vec3(0.75, 0.72, 0.65), shelf_line);
-				float poster = box(vec2(sf, v), vec2(0.15, 1.2), vec2(0.35, 2.3)) * step(0.5, hash(vec2(sid, face + 21.0)));
-				inside = mix(inside, 0.4 + 0.6 * vec3(hash(vec2(sid, 31.0)), hash(vec2(sid, 32.0)), 0.3), poster);
-				vec3 shop_glass = mix(vec3(0.05, 0.06, 0.06), inside, 0.55);
+				// Inside: each unit is a kind of shop, lit from strip lights.
+				// 0 newsagent / grocer, 1 chippy / cafe, 2 bookies, 3 clothes, 4 pound shop.
+				float kind = floor(hash(vec2(sid, face + 23.0)) * 5.0);
+				float iv = (v - 0.45) / 2.4;               // 0..1 up the glazing
+				vec3 back = mix(vec3(0.78, 0.74, 0.66), vec3(0.62, 0.6, 0.58), hash(vec2(sid, 51.0)));
+				vec3 tint = 0.35 + 0.5 * vec3(hash(vec2(sid, 61.0)), hash(vec2(sid, 62.0)), hash(vec2(sid, 63.0)));
+				vec3 inside = back;
+				if (kind < 0.5 || kind > 3.5) {
+					// Shelving: three shelves of soft-coloured stock with gaps.
+					float sh = fract((v - 0.55) / 0.55);
+					float srow = floor((v - 0.55) / 0.55);
+					float item = floor(u / 0.22 + srow * 3.1);
+					float fill = step(0.15, sh) * step(sh, 0.8) * step(0.18, hash(vec2(item, srow + sid)));
+					vec3 goods = mix(tint, 0.3 + 0.6 * vec3(hash(vec2(item, 1.0)), hash(vec2(item, 2.0)), hash(vec2(item, 3.0))), kind > 3.5 ? 0.8 : 0.45);
+					inside = mix(back * 0.85, goods * 0.8, fill * step(v, 2.2));
+					inside = mix(inside, vec3(0.85, 0.85, 0.82), step(0.85, sh) * step(v, 2.25) * 0.8);
+				} else if (kind < 1.5) {
+					// Chippy / cafe: white tiles, a steel counter, a dark menu board.
+					float tile_l = max(step(0.94, fract(u / 0.15)), step(0.94, fract(v / 0.15)));
+					inside = mix(vec3(0.88, 0.88, 0.85), vec3(0.6, 0.62, 0.6), tile_l * 0.5);
+					inside = mix(inside, vec3(0.55, 0.57, 0.6), step(v, 1.1) * step(0.55, v));
+					float board = box(vec2(sf, v), vec2(0.12, 1.75), vec2(0.88, 2.35));
+					float menu_l = step(0.6, fract(v / 0.09)) * step(0.5, hash(vec2(floor(u / 0.6), floor(v / 0.09))));
+					inside = mix(inside, mix(vec3(0.06, 0.07, 0.08), vec3(0.85, 0.8, 0.5), menu_l * 0.8), board);
+				} else if (kind < 2.5) {
+					// Bookies: dark green walls and a row of bright telly screens.
+					inside = vec3(0.08, 0.2, 0.12);
+					float scr = box(vec2(fract(u / 1.1), v), vec2(0.1, 1.85), vec2(0.9, 2.3));
+					inside = mix(inside, mix(vec3(0.2, 0.55, 0.3), vec3(0.85, 0.85, 0.9), hash(vec2(floor(u / 1.1), 71.0))), scr);
+				} else {
+					// Clothes: rails of hanging garments.
+					float rail = step(0.95, v) * step(v, 1.9);
+					float g = floor(u / 0.12);
+					vec3 cloth = mix(vec3(0.1, 0.1, 0.12), tint, step(0.45, hash(vec2(g, sid))));
+					inside = mix(back, cloth * 0.85, rail * step(0.12, fract(u / 0.12)));
+					inside = mix(inside, vec3(0.75, 0.75, 0.78), step(1.88, v) * step(v, 1.93));
+				}
+				// Strip lights along the ceiling and a darker floor.
+				float strip = step(0.94, iv) * step(iv, 0.97) * step(0.2, fract(u / 1.8));
+				inside = mix(inside, vec3(1.0, 0.98, 0.92), strip);
+				inside *= mix(0.55, 1.0, smoothstep(0.0, 0.25, iv));
+				float poster = box(vec2(sf, v), vec2(0.12, 1.1), vec2(0.3, 1.8)) * step(0.55, hash(vec2(sid, face + 21.0)));
+				inside = mix(inside, 0.45 + 0.5 * vec3(hash(vec2(sid, 31.0)), 0.4, hash(vec2(sid, 32.0))), poster);
+				// Glass: a dark reflective sheen over the shop, stronger near the top.
+				vec3 shop_glass = mix(inside * 0.7, vec3(0.12, 0.14, 0.17), 0.25 + 0.25 * iv);
 				float open = step(0.3, hash(vec2(sid, face + 11.0)));
 				// After dark most units pull the shutter down; some get tagged.
 				float shut = step(0.5, night) * step(hash(vec2(sid, face + 13.0)), 0.6);
@@ -171,7 +207,7 @@ void fragment() {
 				gcol = mix(gcol, shutter, shut_zone);
 				albedo = mix(albedo, gcol, gf);
 				rough = mix(rough, mix(0.85, 0.06, glaze * (1.0 - shut_zone)), gf);
-				vec3 glow = mix(vec3(1.0, 0.88, 0.7), inside * 1.4, 0.6);
+				vec3 glow = mix(vec3(1.0, 0.9, 0.75), inside * 1.2, 0.7);
 				emit += gf * (glaze * (1.0 - pier) * (1.0 - shut_zone) * glow * 0.55 * open + fascia * (1.0 - pier) * fascia_col * 0.5) * max(night, 0.12 * open);
 			} else {
 				// Residential: windows plus a close entrance every ~14 m.

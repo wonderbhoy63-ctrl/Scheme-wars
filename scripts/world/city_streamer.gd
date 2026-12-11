@@ -191,6 +191,15 @@ func _make_meshes() -> void:
 	var box := BoxMesh.new()
 	box.material = prop_material
 	_meshes.box = box
+	# Round props (pillar boxes, litter bins, bollards): unit cylinder like the box.
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.5
+	cyl.bottom_radius = 0.5
+	cyl.height = 1.0
+	cyl.radial_segments = 12
+	cyl.rings = 1
+	cyl.material = prop_material
+	_meshes.cyl = cyl
 	# Trees: a bark surface (fixed brown) and a leaf surface (coloured per instance),
 	# so the per-tree leaf colour never tints the trunk or vice versa.
 	var crown := SphereMesh.new()
@@ -1147,10 +1156,16 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 			_add_multimesh(rec, origin, _meshes.lamp_head, qheads, [], 400.0)
 	for fb in rec.get("facade", []):
 		props.add(fb[0], fb[1], fb[2], fb[3])
+	var round_props := _PropBatch.new()
 	for sc in rec.get("shop_clutter", []):
-		props.add(sc[0], sc[1], sc[2], sc[3])
+		if (sc as Array).size() > 4 and sc[4]:
+			round_props.add(sc[0], sc[1], sc[2], sc[3])
+		else:
+			props.add(sc[0], sc[1], sc[2], sc[3])
 	if not props.xforms.is_empty():
 		_add_multimesh(rec, origin, _meshes.box, props.xforms, props.colors, 260.0, true)
+	if not round_props.xforms.is_empty():
+		_add_multimesh(rec, origin, _meshes.cyl, round_props.xforms, round_props.colors, 180.0, true)
 	_build_crowd(rec, origin, d)
 	# Parking spots.
 	if d.has("parking"):
@@ -1277,8 +1292,9 @@ func _shop_clutter(rec: Dictionary, origin: Vector3, p: Vector3, yaw: float, out
 	# Litter bin at the kerb.
 	if r1 < 0.45:
 		var b := kerb + along * (w * 0.5 + 0.6)
-		cl.append([b + Vector3(0, 0.5, 0), Vector3(0.55, 1.0, 0.55), Color(0.1, 0.12, 0.1), yaw])
-		cl.append([b + Vector3(0, 1.03, 0), Vector3(0.6, 0.06, 0.6), Color(0.75, 0.6, 0.2), yaw])
+		cl.append([b + Vector3(0, 0.5, 0), Vector3(0.55, 1.0, 0.55), Color(0.1, 0.12, 0.1), yaw, true])
+		cl.append([b + Vector3(0, 1.03, 0), Vector3(0.6, 0.06, 0.6), Color(0.75, 0.6, 0.2), yaw, true])
+		cl.append([b + Vector3(0, 0.82, 0) + out * 0.28, Vector3(0.3, 0.1, 0.02), Color(0.04, 0.04, 0.04), yaw])
 		_add_box_shape(rec, origin + b + Vector3(0, 0.5, 0), Vector3(0.28, 0.5, 0.28), yaw)
 	# A-board out front (cafes, chippies, pubs, bookies).
 	if r2 < 0.5 and kid in [0, 1, 2, 3, 4, 6]:
@@ -1289,9 +1305,13 @@ func _shop_clutter(rec: Dictionary, origin: Vector3, p: Vector3, yaw: float, out
 	# Red post box on the odd corner.
 	if r3 < 0.1:
 		var pb := kerb + along * (-w * 0.5 - 0.8)
-		cl.append([pb + Vector3(0, 0.7, 0), Vector3(0.5, 1.4, 0.5), Color(0.75, 0.05, 0.05), yaw])
-		cl.append([pb + Vector3(0, 1.45, 0), Vector3(0.58, 0.12, 0.58), Color(0.6, 0.04, 0.04), yaw])
-		cl.append([pb + Vector3(0, 1.1, 0) + out * 0.26, Vector3(0.3, 0.04, 0.02), Color(0.05, 0.05, 0.05), yaw])
+		# Pillar box: round body, black base, a wider cap and a domed top.
+		cl.append([pb + Vector3(0, 0.08, 0), Vector3(0.56, 0.16, 0.56), Color(0.05, 0.05, 0.05), yaw, true])
+		cl.append([pb + Vector3(0, 0.78, 0), Vector3(0.5, 1.24, 0.5), Color(0.75, 0.05, 0.05), yaw, true])
+		cl.append([pb + Vector3(0, 1.45, 0), Vector3(0.6, 0.1, 0.6), Color(0.62, 0.04, 0.04), yaw, true])
+		cl.append([pb + Vector3(0, 1.55, 0), Vector3(0.42, 0.12, 0.42), Color(0.62, 0.04, 0.04), yaw, true])
+		cl.append([pb + Vector3(0, 1.22, 0) + out * 0.25, Vector3(0.28, 0.035, 0.03), Color(0.05, 0.05, 0.05), yaw])
+		cl.append([pb + Vector3(0, 0.95, 0) + out * 0.25, Vector3(0.18, 0.12, 0.02), Color(0.95, 0.95, 0.92), yaw])
 		_add_box_shape(rec, origin + pb + Vector3(0, 0.7, 0), Vector3(0.25, 0.7, 0.25), yaw)
 	elif r3 < 0.16:
 		# Red phone box (mostly full of fag ends now).
@@ -1614,7 +1634,7 @@ func _person_mesh() -> ArrayMesh:
 
 
 func _build_crowd(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
-	if not d.has("roads"):
+	if not d.has("roads") or Game.safe_mode:
 		return
 	if _crowd_mesh == null:
 		_crowd_mesh = _person_mesh()
