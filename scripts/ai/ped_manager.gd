@@ -36,7 +36,7 @@ func _ready() -> void:
 
 
 func target_count() -> int:
-	var n: int = [18, 34, 50][clampi(int(Game.settings.graphics), 0, 2)]
+	var n: int = [14, 26, 44][clampi(int(Game.settings.graphics), 0, 2)]
 	var h: float = Game.time_of_day
 	if h < 6.0 or h > 23.5:
 		n = int(n * 0.45)
@@ -292,7 +292,7 @@ func _point_at(s: float) -> Vector3:
 ## when Mick walks off.
 func _update_loiterers(pp: Vector3) -> void:
 	var h: float = Game.time_of_day
-	var cap: int = [6, 12, 18][clampi(int(Game.settings.graphics), 0, 2)]
+	var cap: int = [4, 10, 16][clampi(int(Game.settings.graphics), 0, 2)]
 	# Tidy far or broken groups.
 	var live := 0
 	for k in _loiter.keys():
@@ -392,7 +392,7 @@ func _loiter_kinds(kid: int, h: float) -> Array:
 ## Dog walkers and wanderers on open ground: quaysides, parks, squares. They
 ## pick a spot on dry land nearby, amble there, stop for a look, move on.
 func _update_strollers(pp: Vector3) -> void:
-	var cap: int = [4, 7, 10][clampi(int(Game.settings.graphics), 0, 2)]
+	var cap: int = [3, 6, 9][clampi(int(Game.settings.graphics), 0, 2)]
 	if Game.time_of_day < 6.0 or Game.time_of_day > 23.0:
 		cap = cap / 2
 	for i in range(strollers.size() - 1, -1, -1):

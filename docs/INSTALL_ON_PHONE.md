@@ -1,6 +1,6 @@
-# Installing The Scheme on your Android phone (test builds)
+# Installing Scheme Wars on your Android phone (test builds)
 
-1. Download `TheScheme.apk` to your phone.
+1. Download `SchemeWars-v0.8.apk` to your phone.
 2. Open it from your Downloads (or the notification).
 3. Android will ask to allow installs from this source (your browser or Files app). Tap **Settings**, switch **Allow from this source** on, then go back.
 4. Tap **Install**, then **Open**.
@@ -16,6 +16,10 @@ Test builds are signed with a debug key. The Play Store version will be signed p
 - **In a car:** GAS, BRAKE (also reverse), H.BRAKE for skids, EXIT, HORN. Steer with the left stick.
 - **II** (top right) is the pause menu. From there you can switch steering to arrows or tilt, change button size or opacity, turn on left-handed mode, set graphics quality, switch between 30 and 60 FPS, change the weather or skip time.
 - **SKIP** (top right) skips a cutscene.
+- **TALK** speaks to whoever's close. **PUNCH** lamps them.
+- **Drive-thrus:** pull up slowly beside a chippy, kebab shop or burger place and an **ORDER** button appears.
+- **Swimming:** fall or jump in the Clyde or the canal and Mick swims. Swim up to the quay and press **JUMP** to climb out. A dook in the river also changes your look, so the polis lose your description.
+- **PHONE** (top left): map with GPS route, cabs, food, bank, texts and calls. The map colours each district, and you can tap anywhere to set a route or call a cab there.
 
 ## Bluetooth controller
 Pair the controller in your phone's **Settings → Bluetooth** first (Xbox, PlayStation and most
