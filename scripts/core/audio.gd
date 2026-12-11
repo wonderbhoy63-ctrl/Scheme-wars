@@ -223,6 +223,12 @@ func _make_sounds() -> void:
 		var t := float(i) / RATE
 		crash[i] += sin(TAU * 180.0 * t + sin(TAU * 7.0 * t) * 3.0) * exp(-t * 7.0) * 0.4
 	sfx["crash"] = _wav(_normalise(crash))
+	# Splash: a wash of bright noise that dies away, with a wee glug.
+	var splash := _noise(0.8, 0.6, 4.5)
+	for i in splash.size():
+		var t := float(i) / RATE
+		splash[i] += sin(TAU * (220.0 - t * 160.0) * t) * exp(-t * 9.0) * 0.25
+	sfx["splash"] = _wav(_normalise(splash))
 	sfx["thud"] = _wav(_normalise(_noise(0.25, 0.08, 18.0)))
 	sfx["step"] = _wav(_normalise(_noise(0.09, 0.3, 45.0), 0.5))
 	sfx["step_wet"] = _wav(_normalise(_noise(0.14, 0.7, 30.0), 0.5))

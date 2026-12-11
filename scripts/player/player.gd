@@ -33,6 +33,9 @@ var _interact_cd := 0.0
 var _punch_cd := 0.0
 var _scan_timer := 0.0
 var _last_district := ""
+## In the water (the Clyde, the canal, the docks).
+var swimming := false
+var _swim_told := false
 
 
 func _ready() -> void:
@@ -95,6 +98,11 @@ func _physics_process(dt: float) -> void:
 
 # --- On foot -------------------------------------------------------------------
 func _on_foot(dt: float) -> void:
+	if global_position.y < CityData.WATER_Y + 0.45 and not is_on_floor():
+		_swim(dt)
+		return
+	if swimming:
+		_stop_swimming()
 	var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 	var yaw := 0.0
 	if Game.camera_rig:
@@ -146,8 +154,64 @@ func _on_foot(dt: float) -> void:
 	var auto: bool = weapon == "smg" and Input.is_action_pressed("attack")
 	if (Input.is_action_just_pressed("attack") or auto) and _punch_cd <= 0.0:
 		_attack()
-	if global_position.y < CityData.WATER_Y + 0.5:
+	if global_position.y < CityData.WATER_Y - 6.0:
 		_fished_out()
+
+
+# --- Swimming ---------------------------------------------------------------------
+## Breaststroke-ish crawl along the surface. JUMP at the side climbs out.
+func _swim(dt: float) -> void:
+	if not swimming:
+		swimming = true
+		model.set_pose("swim")
+		if Game.audio:
+			Game.audio.play_at("splash", global_position)
+		if not _swim_told:
+			_swim_told = true
+			Events.notify.emit("In the Clyde! Ye'll glow in the dark.\nSwim tae the side and press JUMP tae climb oot.", 4.0)
+		if Game.wanted and Game.wanted.level > 0:
+			Game.wanted.change_clothes()   # soakin', nae description fits
+	var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+	var yaw: float = Game.camera_rig.yaw if Game.camera_rig else 0.0
+	var dir := Vector3(cos(yaw), 0, -sin(yaw)) * input.x + Vector3(-sin(yaw), 0, -cos(yaw)) * input.y
+	var spd := 3.4 if Input.is_action_pressed("sprint") else 2.2
+	var hv := Vector3(velocity.x, 0, velocity.z).lerp(dir.normalized() * spd * minf(1.0, input.length()), clampf(dt * 3.0, 0.0, 1.0))
+	velocity.x = hv.x
+	velocity.z = hv.z
+	# Float with the head just above the surface, bobbing.
+	var surface := CityData.WATER_Y - 0.35 + sin(Time.get_ticks_msec() * 0.003) * 0.05
+	velocity.y = (surface - global_position.y) * 5.0
+	move_and_slide()
+	if hv.length() > 0.2:
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(-hv.x, -hv.z), clampf(dt * 5.0, 0.0, 1.0))
+	model.rotation.x = lerpf(model.rotation.x, -1.25 if hv.length() > 0.3 else -0.4, clampf(dt * 4.0, 0.0, 1.0))
+	model.position.y = 0.55
+	model.set_motion(hv.length() + 0.3, false)
+	if Input.is_action_just_pressed("jump"):
+		_climb_out()
+
+
+func _climb_out() -> void:
+	if Game.city == null:
+		return
+	var fwd := -model.global_basis.z
+	fwd.y = 0.0
+	var probe := global_position + fwd.normalized() * 1.5
+	var land: Vector3 = Game.city.find_open_spot(Vector3(probe.x, -5.0, probe.z), 0.5, 3.5)
+	if land.y < -1.0:
+		Events.notify.emit("Nae way up here. Find the side (or some steps).", 2.0)
+		return
+	global_position = land + Vector3(0, 0.3, 0)
+	velocity = Vector3.ZERO
+	_stop_swimming()
+	Events.notify.emit("Oot the water. Mingin'.", 2.0)
+
+
+func _stop_swimming() -> void:
+	swimming = false
+	model.rotation.x = 0.0
+	model.position.y = 0.0
+	model.set_pose("")
 
 
 func _low_wall_ahead(hv: Vector3) -> bool:

@@ -509,6 +509,11 @@ func _process(delta: float) -> void:
 		"phone":
 			ra = 0.4
 			rf = 2.3
+		"swim":
+			ra = 1.6 + sin(_phase * 0.8) * 1.4
+			la = 1.6 - sin(_phase * 0.8) * 1.4
+			rf = 0.3
+			lf = 0.3
 		"smoke":
 			# Draw on the fag every few seconds, otherwise hold it at the hip.
 			var drag := sin(_phase * 0.55) > 0.75
