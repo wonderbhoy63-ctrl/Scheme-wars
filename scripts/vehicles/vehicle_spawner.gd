@@ -8,8 +8,9 @@ const SPAWN_RADIUS := 190.0
 const DESPAWN_RADIUS := 300.0
 const MAX_PARKED := 22
 
-var city: CityBuilder
-var _spot_cars := {}     # spot index -> Vehicle
+var city = null          # CityStreamer
+var _spot_cars := {}     # spot id -> Vehicle
+var _spot_pos := {}      # spot id -> Vector3
 var _timer := 0.0
 var _rng := RandomNumberGenerator.new()
 
@@ -52,18 +53,19 @@ func _process(delta: float) -> void:
 		if v.driver == null and not v.is_player_owned and v.global_position.distance_to(pp) > DESPAWN_RADIUS:
 			v.queue_free()
 			_spot_cars.erase(idx)
-		elif v.driver != null or v.global_position.distance_to(city.parking_spots[idx].pos) > 6.0:
+		elif v.driver != null or v.global_position.distance_to(_spot_pos[idx]) > 6.0:
 			# It has been moved: it no longer belongs to the spot.
 			_spot_cars.erase(idx)
 	if _spot_cars.size() >= MAX_PARKED:
 		return
 	var cam := get_viewport().get_camera_3d()
-	for i in city.parking_spots.size():
+	for spot_v in city.parking_spots:
 		if _spot_cars.size() >= MAX_PARKED:
 			break
+		var spot: Dictionary = spot_v
+		var i: String = spot.id
 		if _spot_cars.has(i):
 			continue
-		var spot: Dictionary = city.parking_spots[i]
 		var sp: Vector3 = spot.pos
 		var d := sp.distance_to(pp)
 		if d > SPAWN_RADIUS or d < 25.0:
@@ -74,3 +76,4 @@ func _process(delta: float) -> void:
 		var v2 := spawn(_pick_type(), sp, spot.yaw)
 		v2.locked = _rng.randf() < 0.35
 		_spot_cars[i] = v2
+		_spot_pos[i] = sp

@@ -1,10 +1,12 @@
 class_name Minimap
 extends Control
-## Rotating minimap drawn from the city's road graph, plus health and armour bars.
+## Rotating minimap of the real Glasgow map image, plus health and armour bars.
 ## The camera's forward direction is always "up".
 
 const METRES_SHOWN := 420.0   # across the map's width
 
+const MAP_MPP := 4.0
+var _tex: Texture2D = null
 var blips: Array = []   # [{pos: Vector3, color: Color, label: String}]
 
 
@@ -34,40 +36,16 @@ func _draw() -> void:
 	var shift := centre - size * 0.5
 	var reach := METRES_SHOWN * 0.8
 
-	# River.
-	var rn := CityData.RIVER_NORTH
-	var rs := CityData.RIVER_SOUTH
-	var river := PackedVector2Array([
-		_to_map(Vector2(origin.x - 2000, rn), origin, yaw, k) + shift,
-		_to_map(Vector2(origin.x + 2000, rn), origin, yaw, k) + shift,
-		_to_map(Vector2(origin.x + 2000, rs), origin, yaw, k) + shift,
-		_to_map(Vector2(origin.x - 2000, rs), origin, yaw, k) + shift,
-	])
-	draw_colored_polygon(river, Color(0.2, 0.35, 0.5))
-	# Parks.
-	for r in Game.city.park_rects:
-		var rect: Rect2 = r
-		var pts := PackedVector2Array()
-		for c in [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]:
-			pts.append(_to_map(c, origin, yaw, k) + shift)
-		draw_colored_polygon(pts, Color(0.22, 0.38, 0.22))
-	# Roads.
-	for e in Game.city.edges:
-		var a: Vector2 = e.a
-		var b: Vector2 = e.b
-		if absf(a.x - origin.x) > reach and absf(b.x - origin.x) > reach:
-			continue
-		if absf(a.y - origin.y) > reach and absf(b.y - origin.y) > reach:
-			continue
-		var t: String = e.type
-		var col := Color(0.62, 0.62, 0.6)
-		var w := 3.0
-		if t == "motorway":
-			col = Color(0.35, 0.55, 0.85)
-			w = 5.0
-		elif t == "pedestrian":
-			col = Color(0.6, 0.48, 0.44)
-		draw_line(_to_map(a, origin, yaw, k) + shift, _to_map(b, origin, yaw, k) + shift, col, w)
+	# The real map, pre-drawn by tools/osm/build_map.py at 4 m per pixel.
+	if _tex == null:
+		_tex = load("res://data/map/minimap.png")
+	var b: Rect2 = Game.city.bounds()
+	var t_origin := (origin - b.position) / MAP_MPP
+	var r := reach / MAP_MPP
+	var src := Rect2(t_origin - Vector2(r, r), Vector2(r, r) * 2.0)
+	draw_set_transform(centre, yaw, Vector2.ONE * k * MAP_MPP)
+	draw_texture_rect_region(_tex, Rect2(src.position - t_origin, src.size), src)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Blips (missions, safehouse).
 	for bl in blips:
 		var bp: Vector3 = bl.pos

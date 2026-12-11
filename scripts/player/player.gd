@@ -8,7 +8,6 @@ const RUN_SPEED := 6.8
 const JUMP_VELOCITY := 5.2
 const GRAVITY := 18.0
 const ENTER_RANGE := 4.5
-const HOSPITAL := Vector3(780, 0.5, -688)   # Royal Infirmary, by the cathedral
 
 var model: CharacterModel
 var vehicle: Vehicle = null
@@ -44,6 +43,14 @@ func _ready() -> void:
 func _physics_process(dt: float) -> void:
 	_interact_cd -= dt
 	if dead:
+		return
+	if Game.in_cutscene:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if not is_on_floor():
+			velocity.y -= GRAVITY * dt
+		move_and_slide()
+		model.set_motion(0.0, false)
 		return
 	if vehicle:
 		_drive(dt)
@@ -175,8 +182,14 @@ func _drive(_dt: float) -> void:
 	if Game.settings.steer_mode == "tilt" and OS.has_feature("mobile"):
 		steer = clampf(Input.get_accelerometer().y / 5.0, -1.0, 1.0)
 	v.steer_input = steer
-	v.throttle = maxf(Input.get_action_strength("accelerate"), Input.get_action_strength("move_forward"))
-	v.brake = maxf(Input.get_action_strength("brake"), Input.get_action_strength("move_back"))
+	if Game.using_gamepad:
+		# Controller: triggers (or A/X on pads without analogue triggers) only,
+		# so steering with the stick never revs the engine by accident.
+		v.throttle = Input.get_action_strength("accelerate")
+		v.brake = Input.get_action_strength("brake")
+	else:
+		v.throttle = maxf(Input.get_action_strength("accelerate"), Input.get_action_strength("move_forward"))
+		v.brake = maxf(Input.get_action_strength("brake"), Input.get_action_strength("move_back"))
 	v.handbrake = Input.is_action_pressed("handbrake")
 	if Input.is_action_just_pressed("horn"):
 		v.horn()
@@ -211,7 +224,9 @@ func _die() -> void:
 	Events.player_died.emit()
 	Events.notify.emit("WASTED... well, nearly. Patched up at the Royal Infirmary.", 4.0)
 	await get_tree().create_timer(2.5).timeout
-	respawn(HOSPITAL)
+	# Glasgow Royal Infirmary, up by the cathedral.
+	var at: Vector3 = Game.city.find_open_spot(Game.city.geo(-4.2338, 55.8652), 0.6, 80.0)
+	respawn(at + Vector3(0, 0.3, 0))
 	Game.add_cash(-min(Game.cash, 100))
 
 
@@ -224,9 +239,9 @@ func respawn(at: Vector3) -> void:
 
 
 func _fished_out() -> void:
-	# Drop the player back on the nearest quay.
-	var z := 98.0 if global_position.z < (CityData.RIVER_NORTH + CityData.RIVER_SOUTH) * 0.5 else 202.0
-	global_position = Vector3(global_position.x, 0.5, z)
+	# Climb out at the nearest bit of dry quay.
+	var spot: Vector3 = Game.city.find_open_spot(global_position, 0.6, 90.0) if Game.city else global_position
+	global_position = spot + Vector3(0, 0.3, 0)
 	velocity = Vector3.ZERO
 	Events.notify.emit("Ye fell in the Clyde! Dragged yourself out, soakin'.", 3.0)
 
@@ -234,13 +249,10 @@ func _fished_out() -> void:
 func _update_district() -> void:
 	var p := global_position
 	var dname := ""
-	var park := CityData.park_at(p.x, p.z)
-	if not park.is_empty():
-		dname = park.name
-	elif CityData.is_river(p.z):
+	if p.y < CityData.WATER_Y + 0.5:
 		dname = "River Clyde"
-	else:
-		dname = CityData.district_at(p.x, p.z).name
+	elif Game.city:
+		dname = Game.city.district_at(p)
 	if dname != _last_district:
 		_last_district = dname
 		Events.district_changed.emit(dname)

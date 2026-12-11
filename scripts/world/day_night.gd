@@ -5,20 +5,22 @@ extends Node3D
 
 var sun: DirectionalLight3D
 var env: Environment
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: ShaderMaterial
 var world_env: WorldEnvironment
+var _wind := 0.0
+var probe: ReflectionProbe
+var _probe_timer := 0.0
 
 const SUNRISE := 4.7
 const SUNSET := 22.0
 
 
 func _ready() -> void:
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_curve = 0.12
-	sky_mat.ground_curve = 0.05
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/sky.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 
 	env = Environment.new()
@@ -50,6 +52,16 @@ func _ready() -> void:
 	sun.shadow_bias = 0.08
 	sun.light_angular_distance = 0.5
 	add_child(sun)
+	# Reflection probe that follows the camera: wet streets and windows reflect the city (High only).
+	probe = ReflectionProbe.new()
+	probe.size = Vector3(220, 70, 220)
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.intensity = 0.85
+	probe.max_distance = 300.0
+	probe.box_projection = false
+	probe.enable_shadows = false
+	probe.mesh_lod_threshold = 4.0
+	add_child(probe)
 	Events.settings_changed.connect(_apply_quality)
 	_apply_quality()
 
@@ -59,6 +71,7 @@ func _apply_quality() -> void:
 	sun.shadow_enabled = q > 0
 	sun.directional_shadow_max_distance = 70.0 if q == 1 else 110.0
 	env.glow_enabled = q > 0
+	probe.visible = q >= 2
 
 
 func _process(_delta: float) -> void:
@@ -108,15 +121,31 @@ func _process(_delta: float) -> void:
 	var hor := hor_day.lerp(hor_gold, golden * 0.8)
 	var top_night := Color(0.02, 0.03, 0.07)
 	var hor_night := Color(0.12, 0.1, 0.12).lerp(Color(0.2, 0.14, 0.1), 0.5)  # sodium glow over the city
-	sky_mat.sky_top_color = top.lerp(top_night, night)
-	sky_mat.sky_horizon_color = hor.lerp(hor_night, night)
-	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
-	sky_mat.ground_bottom_color = Color(0.12, 0.12, 0.12).lerp(Color(0.02, 0.02, 0.03), night)
-	sky_mat.sun_angle_max = 30.0
-	sky_mat.sky_energy_multiplier = lerpf(0.85, 0.35, night)
+	var top_final := top.lerp(top_night, night)
+	var hor_final := hor.lerp(hor_night, night)
+	sky_mat.set_shader_parameter("top_color", top_final)
+	sky_mat.set_shader_parameter("horizon_color", hor_final)
+	sky_mat.set_shader_parameter("ground_color", Color(0.12, 0.12, 0.12).lerp(Color(0.02, 0.02, 0.03), night))
+	sky_mat.set_shader_parameter("cloud_cover", clampf(0.25 + overcast * 0.75, 0.0, 1.0))
+	var lit := Color(0.95, 0.94, 0.92).lerp(Color(1.0, 0.7, 0.5), golden * 0.7).lerp(Color(0.12, 0.11, 0.13), night)
+	var shade := Color(0.45, 0.47, 0.52).lerp(Color(0.4, 0.3, 0.35), golden * 0.5).lerp(Color(0.05, 0.05, 0.07), night)
+	sky_mat.set_shader_parameter("cloud_lit", lit.darkened(rain * 0.35))
+	sky_mat.set_shader_parameter("cloud_shade", shade.darkened(rain * 0.3))
+	sky_mat.set_shader_parameter("night", night)
+	sky_mat.set_shader_parameter("energy", lerpf(0.9, 0.5, night))
+	_wind += _delta
+	_probe_timer -= _delta
+	var cam := get_viewport().get_camera_3d()
+	if probe.visible and cam and _probe_timer <= 0.0:
+		# Re-render when the camera has moved on, or every 20 s for the changing light.
+		var cp := cam.global_position
+		if probe.global_position.distance_to(cp) > 40.0 or _probe_timer < -20.0:
+			probe.global_position = Vector3(snappedf(cp.x, 10.0), 20.0, snappedf(cp.z, 10.0))
+			_probe_timer = 2.0
+	sky_mat.set_shader_parameter("wind_time", _wind)
 
 	env.ambient_light_energy = lerpf(0.55, 0.3, night)
-	var fog_col := sky_mat.sky_horizon_color.lerp(Color(0.6, 0.62, 0.64), overcast * 0.5)
+	var fog_col := hor_final.lerp(Color(0.6, 0.62, 0.64), overcast * 0.5)
 	env.fog_light_color = fog_col
 	var base_density := lerpf(0.0012, 0.0024, overcast) + rain * 0.003
 	env.fog_density = base_density + fog_amount * 0.014

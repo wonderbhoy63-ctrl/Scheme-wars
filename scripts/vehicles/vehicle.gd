@@ -101,10 +101,16 @@ func set_driver(d: Node) -> void:
 
 
 func horn() -> void:
+	if _horn_time <= 0.0 and Game.audio:
+		Game.audio.play_at("horn", global_position, 2.0, 0.85 if def.mass > 2000.0 else 1.0)
 	_horn_time = 0.4
 
 
+var _crash_cd := 0.0
+
+
 func _physics_process(dt: float) -> void:
+	_crash_cd -= dt
 	if _asleep:
 		return
 	var fwd := -global_basis.z
@@ -169,6 +175,11 @@ func _physics_process(dt: float) -> void:
 		var impact := -_vel_h.dot(n)
 		if impact > 1.5:
 			take_damage(impact * 1.6)
+			if Game.audio and _crash_cd <= 0.0:
+				_crash_cd = 0.35
+				Game.audio.play_at("crash" if impact > 7.0 else "thud", global_position, minf(6.0, impact - 6.0))
+				if driver and driver == Game.player:
+					Game.rumble(clampf(impact / 15.0, 0.2, 1.0), clampf(impact / 25.0, 0.0, 1.0), 0.25)
 			var other = c.get_collider()
 			if other is Vehicle and other != self:
 				(other as Vehicle).apply_push(-n * impact * 0.6)

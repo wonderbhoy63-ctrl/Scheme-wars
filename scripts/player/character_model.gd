@@ -64,7 +64,7 @@ func _build() -> void:
 	add_child(_torso)
 	_part(_torso, Vector3(0.44, 0.62, 0.24), Vector3(0, 0.33, 0), m_jacket)
 	_part(_torso, Vector3(0.12, 0.1, 0.12), Vector3(0, 0.68, 0), m_skin)          # neck
-	# East End Rovers scarf: green and white hoops.
+	# Glasgow Clovers scarf: green and white hoops.
 	var green := _mat("scarf_green", Color(0.05, 0.5, 0.22))
 	var white := _mat("scarf_white", Color(0.92, 0.92, 0.9))
 	for k in 4:

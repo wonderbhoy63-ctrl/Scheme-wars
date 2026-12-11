@@ -13,11 +13,14 @@ Data lives in plain GDScript data classes (Godot's equivalent of ScriptableObjec
 for example `scripts/world/city_data.gd` and `scripts/vehicles/vehicle_data.gd`.
 
 ## Protagonist
-**Mick Reid**, late 20s, bearded ex-courier from Dalmuir, Clydebank, and a die-hard East End Rovers fan (green and white hoops, never without his scarf). His late
+**Mick Reid**, late 20s, bearded ex-courier from Dalmuir, Clydebank, and a die-hard Glasgow Clovers fan (green and white hoops, never without his scarf). His late
 da owed the Moran firm £60,000, and Big Tam Moran has passed the debt to Mick.
 His wee sister Shannon is the leverage.
 
-## Arc
+## Story
+The full plot, cast and storyboards are in `docs/STORY.md`.
+
+## Arc (summary)
 - **Hook:** Mick's courier van is nicked with a Moran package in the back. He chases it through the West End.
 - **Rising action:** debt collecting, getaway driving, robberies and a nightclub break-in. The work gets nastier.
 - **Twist:** DS Alan Kerr, the bent detective who keeps "warning him off", invented the debt with Tam Moran so he'd have a deniable driver. Mick's da found out, and that's why he died.
@@ -28,7 +31,7 @@ His wee sister Shannon is the leverage.
 - A settings toggle reduces violence and swearing.
 - Dialogue is written in Glaswegian voice and slang, readable with subtitles.
 - Street types include neds (tracksuits, aggressive, will mug or square up to you) and goths (black clothes, hang about Kelvingrove and the Merchant City steps). Ordinary punters, students, buskers and so on make up the rest.
-- **Football derby:** two fictional rival Glasgow clubs, East End Rovers (green and white hoops) and Govan Athletic (royal blue). On derby days rival fans brawl in the streets, as a random event and in one mission beat. Real club names and crests are left out (trademarks), and so is sectarian or religious abuse (Play Store hate-speech policy). There's plenty of banter and swearing.
+- **Football derby:** two fictional rival Glasgow clubs, Glasgow Clovers (green and white hoops) and Glasgow Sevco (royal blue). On derby days rival fans brawl in the streets, as a random event and in one mission beat. Real club names and crests are left out (trademarks), and so is sectarian or religious abuse (Play Store hate-speech policy). There's plenty of banter and swearing.
 - **Girder**, a fictional orange fizzy drink, "Made in Scotland. Fae scrap." It appears on billboards and shop fronts, and later in vending machines as a health pick-up. Irn-Bru itself is a registered trademark, so the game uses a parody brand.
 
 ## Missions (6 main, plus a special)
@@ -45,12 +48,17 @@ Side activities: taxi fares, street racing, package delivery, vigilante patrol,
 landmark photography, pub darts, and shop and bookie robberies.
 
 ## Map
-The current build uses a stylised 2 km grid of districts. The next step replaces
-it with **real Glasgow street and building data from OpenStreetMap** (© OpenStreetMap
-contributors, ODbL; the credit goes in the game's credits screen). That covers
-Partick and the West End to Glasgow Green, and the Gorbals and Govan up to the M8.
-Dalmuir is about 9 km west of the centre, so it can't be in the same real-scale map.
-It stays as Mick's home in the story, reached by a short train-ride cutscene.
+The world is **real Glasgow at real scale**: about 14 km by 9 km, from Clydebank and the
+Titan crane in the west to Parkhead in the east, Maryhill in the north and Queen's Park in the
+south. It's generated from Overture Maps / OpenStreetMap data (see `docs/CREDITS.md`):
+- 79,000 real building footprints with real heights where known
+- every street, the M8 and the Kingston Bridge, the Clyde, the Kelvin and the Forth & Clyde Canal
+- parks, 56,000 real trees, 48,000 street lamps, traffic lights, bus stops, benches, walls
+
+`tools/osm/build_map.py` cuts it into 250 m tiles. `scripts/world/city_streamer.gd` loads
+the tiles around the player and builds them a few at a time, so the whole city fits on a phone.
+The game starts on the quay beside the Titan crane in Clydebank.
+Mick's home (Dalmuir) is just west of the map edge, next door.
 
 ## Graphics target and honest limits
 GTA IV-level visuals came from hundreds of artists hand-modelling every street.

@@ -1,77 +1,244 @@
-// Procedural building facade: windows, shopfronts, roofs and lit windows at night.
-// Base colour comes from the MultiMesh instance colour; COLOR.a selects the style:
-//   ~1.0 stone tenement, ~0.6 office glass, ~0.2 industrial cladding.
+// Procedural Glasgow facades.
+// The instance colour is the base material; COLOR.a picks the style:
+//   >0.95  sandstone tenement with shops on the ground floor
+//   >0.85  sandstone tenement, residential ground floor (close entrances)
+//   >0.75  harled (pebbledash) council houses and low flats
+//   >0.45  office (curtain-wall glass, or concrete panels)
+//   >0.25  slate roof (pitched prisms)
+//   else   industrial cladding
+// Detail fades with distance to avoid shimmering on small screens.
 shader_type spatial;
 
 uniform float night : hint_range(0.0, 1.0) = 0.0;
 uniform float wet : hint_range(0.0, 1.0) = 0.0;
+// Real-map meshes carry wall coordinates in UV (metres along the wall, height)
+// and a per-building random number in UV2.x, so walls can face any direction.
+uniform bool real_map = false;
 
 varying vec3 wpos;
 varying vec3 wnorm;
+varying float seed;
 
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+float box(vec2 p, vec2 lo, vec2 hi) {
+	return step(lo.x, p.x) * step(p.x, hi.x) * step(lo.y, p.y) * step(p.y, hi.y);
 }
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// A per-building random number from the instance's position.
+	vec3 o = MODEL_MATRIX[3].xyz;
+	seed = real_map ? UV2.x : hash(o.xz * 0.37 + o.y);
 }
 
 void fragment() {
 	vec3 base = COLOR.rgb;
 	float style = COLOR.a;
+	float dist = length(VERTEX);
+	float lod = 1.0 - smoothstep(90.0, 260.0, dist);   // 1 near, 0 far
 	vec3 albedo = base;
 	float rough = 0.85;
+	float spec = 0.4;
 	vec3 emit = vec3(0.0);
 
-	if (wnorm.y > 0.5) {
-		// Roof: dark slate or tar.
-		albedo = mix(vec3(0.16, 0.17, 0.19), base * 0.35, 0.3);
-		rough = mix(0.8, 0.25, wet);
+	if (style > 0.25 && style < 0.45) {
+		// ---- Slate roof: overlapping rows of tiles, moss and wet sheen.
+		float along = abs(wnorm.x) > abs(wnorm.z) ? wpos.z : wpos.x;
+		float row = fract(wpos.y / 0.22);
+		float tile = fract(along / 0.35 + floor(wpos.y / 0.22) * 0.5);
+		vec3 slate = vec3(0.17, 0.18, 0.21) * (0.85 + 0.3 * hash(floor(vec2(along / 0.35, wpos.y / 0.22))));
+		float edges = (1.0 - step(0.08, row)) + (1.0 - step(0.05, tile));
+		slate *= 1.0 - clamp(edges, 0.0, 1.0) * 0.35 * lod;
+		float moss = smoothstep(0.6, 0.85, noise(vec2(along, wpos.y) * 0.4 + seed * 10.0));
+		albedo = mix(slate, vec3(0.2, 0.25, 0.12), moss * 0.5);
+		rough = mix(0.65, 0.18, wet);
+		spec = 0.5;
+	} else if (wnorm.y > 0.5) {
+		// ---- Flat roof: tar and gravel with puddles.
+		float g = noise(wpos.xz * 2.0) * 0.5 + noise(wpos.xz * 9.0) * 0.5;
+		albedo = mix(vec3(0.13, 0.13, 0.14), vec3(0.25, 0.24, 0.22), g);
+		float puddle = smoothstep(0.62, 0.7, noise(wpos.xz * 0.3)) * wet;
+		rough = mix(0.9, 0.05, puddle);
 	} else if (wnorm.y < -0.5) {
-		albedo = base * 0.4;
+		albedo = base * 0.35;
 	} else {
-		float u = abs(wnorm.x) > 0.5 ? wpos.z : wpos.x;
+		// ---- Walls ----
+		float u = abs(wnorm.x) > 0.5 ? wpos.z * sign(wnorm.x) : -wpos.x * sign(wnorm.z);
 		float v = wpos.y;
-		float face = floor(dot(wnorm.xz, wpos.xz) * 0.25);
-		if (style > 0.8) {
-			// Sandstone tenement: regular sash windows, darker ground-floor shopfront band.
-			vec2 c = vec2(u / 3.6, v / 3.4);
-			vec2 f = fract(c);
-			float win = step(0.28, f.x) * step(f.x, 0.72) * step(0.25, f.y) * step(f.y, 0.85) * step(3.6, v);
-			float shop = step(0.4, v) * step(v, 3.2) * step(0.08, fract(u / 7.0)) * step(fract(u / 7.0), 0.92);
-			float sill = step(3.3, v) * step(v, 3.6);
-			// Subtle stone courses.
-			float course = 0.94 + 0.06 * step(0.12, fract(v / 0.7));
-			albedo = base * course;
-			albedo = mix(albedo, base * 0.55, sill);
-			albedo = mix(albedo, vec3(0.06, 0.07, 0.08), max(win, shop * 0.9));
-			rough = mix(rough, 0.12, max(win, shop));
-			float r = hash(floor(c) + vec2(face, face * 1.7));
-			emit = win * step(0.62, r) * night * mix(vec3(1.0, 0.72, 0.4), vec3(0.7, 0.8, 1.0), step(0.9, r)) * 0.75;
-			emit += shop * night * vec3(1.0, 0.85, 0.6) * 0.6 * step(0.35, hash(vec2(floor(u / 7.0), face)));
-		} else if (style > 0.4) {
-			// Office: ribbon glazing.
-			vec2 c = vec2(u / 2.4, v / 3.8);
-			vec2 f = fract(c);
-			float win = step(0.08, f.x) * step(f.x, 0.92) * step(0.2, f.y) * step(f.y, 0.9);
-			albedo = mix(base, vec3(0.12, 0.16, 0.2), win * 0.9);
-			rough = mix(rough, 0.08, win);
-			float r = hash(floor(vec2(u / 9.6, v / 3.8)) + vec2(face, 3.1));
-			emit = win * step(0.7, r) * night * vec3(0.85, 0.9, 1.0) * 0.6;
-		} else {
-			// Industrial cladding: vertical ribs, a roller door band at ground level.
-			float rib = 0.85 + 0.15 * step(0.5, fract(u / 0.6));
-			albedo = base * rib;
-			float door = step(v, 4.5) * step(0.2, fract(u / 14.0)) * step(fract(u / 14.0), 0.6);
-			albedo = mix(albedo, base * 0.5, door);
-			float strip = step(5.5, v) * step(v, 6.3);
-			emit = strip * night * vec3(0.6, 0.8, 1.0) * 0.4 * step(0.6, hash(vec2(floor(u / 6.0), face)));
+		float face = floor(dot(wnorm.xz, wpos.xz) * 0.5) + seed * 17.0;
+		if (real_map) {
+			u = UV.x;
+			face = UV2.y + seed * 17.0;
 		}
+
+		if (style > 0.85) {
+			// Sandstone: courses of ashlar blocks with mottled colour.
+			float course = floor(v / 0.55);
+			float joint_h = 1.0 - step(0.06, fract(v / 0.55));
+			float joint_v = 1.0 - step(0.04, fract(u / 1.15 + course * 0.5));
+			float mottle = noise(vec2(u, v) * 0.9 + face) * 0.6 + noise(vec2(u, v) * 4.0) * 0.4;
+			vec3 stone = base * (0.82 + 0.3 * mottle);
+			stone *= 1.0 - max(joint_h, joint_v) * 0.18 * lod;
+			// Soot: some buildings never got cleaned and stay near-black, as many still are.
+			float soot_amount = step(0.6, seed) * 0.55 + 0.12;
+			float soot = soot_amount * (0.55 + 0.45 * noise(vec2(u * 0.15, v * 0.08) + seed * 31.0));
+			stone = mix(stone, stone * 0.3 + vec3(0.03), soot);
+			// Rain streaks and street-level grime.
+			float streak = smoothstep(0.55, 0.9, noise(vec2(u * 2.5, v * 0.12 + seed * 9.0))) * 0.25;
+			stone *= 1.0 - streak * lod;
+			stone *= mix(0.7, 1.0, smoothstep(0.0, 1.2, v));
+
+			// Windows: 3.6 m bays, 3.4 m storeys from the first floor up.
+			vec2 cell = vec2(u / 3.6, (v - 0.4) / 3.4);
+			vec2 f = fract(cell);
+			vec2 id = floor(cell);
+			float upper = step(1.0, cell.y);
+			float opening = box(f, vec2(0.3, 0.2), vec2(0.7, 0.86)) * upper;
+			float sill = box(f, vec2(0.27, 0.15), vec2(0.73, 0.2)) * upper;
+			float lintel = box(f, vec2(0.28, 0.86), vec2(0.72, 0.93)) * upper;
+			// Sash frame: outer frame, central meeting rail, glazing bars.
+			float fx = (f.x - 0.3) / 0.4;
+			float fy = (f.y - 0.2) / 0.66;
+			float frame = 1.0 - box(vec2(fx, fy), vec2(0.06, 0.05), vec2(0.94, 0.95));
+			frame = max(frame, box(vec2(fx, fy), vec2(0.0, 0.47), vec2(1.0, 0.53)));
+			frame = max(frame, box(vec2(fx, fy), vec2(0.485, 0.0), vec2(0.515, 1.0)) * step(0.5, hash(vec2(face, 2.0))));
+			float r = hash(id + vec2(face, face * 1.7));
+			// Behind the glass: dark rooms, curtains or blinds.
+			vec3 curtain = mix(vec3(0.35, 0.12, 0.1), vec3(0.75, 0.7, 0.55), hash(id + 3.1));
+			float curtain_on = step(0.55, r) * (step(0.75, fy) + step(fx, 0.2) + step(0.8, fx));
+			vec3 glass = mix(vec3(0.03, 0.04, 0.05), curtain * 0.5, clamp(curtain_on, 0.0, 1.0) * 0.8);
+			vec3 frame_col = mix(vec3(0.86, 0.85, 0.8), vec3(0.25, 0.2, 0.18), step(0.8, hash(vec2(face, 7.0))));
+			vec3 win = mix(glass, frame_col, frame * lod);
+			albedo = mix(stone, stone * 1.15 + vec3(0.03), max(sill, lintel) * lod);
+			albedo = mix(albedo, win, opening);
+			rough = mix(rough, mix(0.08, 0.6, frame), opening);
+			spec = mix(spec, 0.65, opening * (1.0 - frame));
+			float lit = step(0.6, r) * opening * (1.0 - frame);
+			vec3 lamp = mix(vec3(1.0, 0.7, 0.38), vec3(0.65, 0.78, 1.0), step(0.88, r));
+			emit = lit * night * mix(lamp, curtain * 1.2, clamp(curtain_on, 0.0, 1.0) * 0.6) * 0.8;
+
+			// Ground floor.
+			float gf = step(0.0, v) * step(v, 3.7);
+			if (style > 0.95) {
+				// Shopfronts: stallriser, big glazing with mullions, coloured fascia.
+				float shop_w = 7.2;
+				float sid = floor(u / shop_w);
+				float sf = fract(u / shop_w);
+				float pier = 1.0 - step(0.06, sf) * step(sf, 0.94);
+				vec3 fascia_col = 0.25 + 0.6 * vec3(hash(vec2(sid, face)), hash(vec2(sid, face + 1.0)), hash(vec2(sid, face + 2.0)));
+				fascia_col = mix(fascia_col, vec3(0.05, 0.06, 0.08), step(0.6, hash(vec2(sid, face + 5.0))));
+				float fascia = step(2.85, v) * step(v, 3.5);
+				float riser = step(v, 0.45);
+				float glaze = step(0.45, v) * step(v, 2.85) * (1.0 - step(0.97, fract(sf * 4.0)));
+				float door = step(0.42, sf) * step(sf, 0.58) * step(v, 2.4);
+				vec3 shop_glass = mix(vec3(0.05, 0.06, 0.06), vec3(0.4, 0.35, 0.3) * hash(vec2(sid, 9.0)), 0.3);
+				vec3 gcol = stone * 0.9;
+				gcol = mix(gcol, vec3(0.08, 0.08, 0.09), riser * (1.0 - pier));
+				gcol = mix(gcol, shop_glass, glaze * (1.0 - pier));
+				gcol = mix(gcol, vec3(0.1, 0.08, 0.07), door * (1.0 - pier));
+				gcol = mix(gcol, fascia_col, fascia * (1.0 - pier));
+				albedo = mix(albedo, gcol, gf);
+				rough = mix(rough, mix(0.85, 0.06, glaze), gf);
+				float open = step(0.3, hash(vec2(sid, face + 11.0)));
+				emit += gf * (glaze * (1.0 - pier) * vec3(1.0, 0.88, 0.7) * 0.9 * open + fascia * (1.0 - pier) * fascia_col * 0.5) * max(night, 0.15 * open);
+			} else {
+				// Residential: windows plus a close entrance every ~14 m.
+				vec2 gfc = vec2(u / 3.6, v / 3.4);
+				vec2 gff = fract(gfc);
+				float gwin = box(gff, vec2(0.3, 0.3), vec2(0.7, 0.85)) * step(v, 3.4);
+				float close = step(0.38, fract(u / 14.4)) * step(fract(u / 14.4), 0.5) * step(v, 2.9);
+				vec3 g = mix(stone, vec3(0.04, 0.05, 0.05), gwin * 0.9);
+				g = mix(g, vec3(0.05, 0.04, 0.035), close);
+				albedo = mix(albedo, g, gf);
+				emit += gf * close * night * vec3(1.0, 0.85, 0.6) * 0.35;
+			}
+			// Cornice line just under the roof and a string course above the shops.
+			float string_course = step(3.5, v) * step(v, 3.75);
+			albedo = mix(albedo, stone * 1.2 + 0.03, string_course * lod);
+		} else if (style > 0.75) {
+			// Harl (pebbledash render): council houses and low flats.
+			float pebble = noise(vec2(u, v) * 18.0) * 0.5 + noise(vec2(u, v) * 3.0) * 0.5;
+			vec3 harl = base * (0.86 + 0.22 * pebble * lod);
+			float damp = smoothstep(0.6, 0.0, v) * 0.35 + smoothstep(0.55, 0.9, noise(vec2(u * 0.3, v * 0.1) + seed * 13.0)) * 0.2;
+			harl *= 1.0 - damp;
+			// Brick-faced ground floor on some, a dark base course on all.
+			float base_course = step(v, 0.45);
+			harl = mix(harl, vec3(0.2, 0.19, 0.18), base_course);
+			vec2 cell = vec2(u / 4.2, v / 2.7);
+			vec2 f = fract(cell);
+			vec2 id = floor(cell);
+			float r = hash(id + vec2(face, face * 1.3));
+			float opening = box(f, vec2(0.28, 0.3), vec2(0.72, 0.82));
+			float door = step(0.55, hash(vec2(id.x, face + 4.0))) * box(f, vec2(0.08, 0.0), vec2(0.26, 0.78)) * step(v, 2.7);
+			float frame = 1.0 - box(f, vec2(0.3, 0.33), vec2(0.7, 0.79));
+			vec3 glass = mix(vec3(0.03, 0.04, 0.05), vec3(0.55, 0.5, 0.45) * 0.5, step(0.6, r) * 0.6);
+			vec3 win = mix(glass, vec3(0.88, 0.88, 0.86), frame * lod);
+			albedo = mix(harl, win, opening);
+			vec3 door_col = mix(vec3(0.5, 0.08, 0.06), vec3(0.1, 0.2, 0.35), step(0.5, hash(vec2(id.x, face + 9.0))));
+			albedo = mix(albedo, door_col, door);
+			rough = mix(0.95, mix(0.08, 0.5, frame), opening);
+			spec = mix(0.25, 0.6, opening);
+			emit = step(0.55, r) * opening * (1.0 - frame) * night * vec3(1.0, 0.72, 0.42) * 0.7;
+		} else if (style > 0.45) {
+			// Office: glass curtain wall, or concrete panels with ribbon windows.
+			bool concrete = seed > 0.6;
+			vec2 cell = vec2(u / (concrete ? 1.8 : 1.5), v / 3.8);
+			vec2 f = fract(cell);
+			float r = hash(floor(vec2(u / 6.0, v / 3.8)) + vec2(face, 3.1));
+			if (concrete) {
+				float win = step(0.35, f.y) * step(f.y, 0.85) * step(0.04, f.x) * step(f.x, 0.96);
+				vec3 conc = base * (0.85 + 0.2 * noise(vec2(u, v) * 0.6 + face));
+				conc *= mix(0.8, 1.0, smoothstep(0.0, 1.5, v));
+				albedo = mix(conc, vec3(0.06, 0.08, 0.1), win);
+				rough = mix(0.8, 0.06, win);
+				spec = mix(0.4, 0.7, win);
+				emit = win * step(0.62, r) * night * vec3(0.85, 0.9, 1.0) * 0.6;
+			} else {
+				float mull = 1.0 - step(0.04, f.x) * step(f.x, 0.96);
+				float spandrel = 1.0 - step(0.22, f.y);
+				vec3 glass = mix(vec3(0.1, 0.14, 0.18), base * 0.5, 0.35) * (0.85 + 0.3 * hash(floor(cell) + face));
+				albedo = mix(glass, vec3(0.2, 0.22, 0.24), max(mull, spandrel) * lod);
+				rough = mix(0.04, 0.5, max(mull, spandrel));
+				spec = 0.75;
+				emit = (1.0 - spandrel) * (1.0 - mull) * step(0.66, r) * night * vec3(0.85, 0.92, 1.0) * 0.55;
+			}
+			albedo *= mix(0.75, 1.0, smoothstep(0.0, 1.0, v));
+		} else {
+			// Industrial cladding: ribbed metal, roller doors, rust streaks.
+			float rib = 0.82 + 0.18 * smoothstep(0.2, 0.5, abs(fract(u / 0.6) - 0.5) * 2.0);
+			float rust = smoothstep(0.55, 0.85, noise(vec2(u * 0.8, v * 0.25) + face)) * smoothstep(6.0, 0.0, v);
+			albedo = mix(base * rib, vec3(0.35, 0.18, 0.08), rust * 0.6);
+			float df = fract(u / 16.0);
+			float door = step(v, 4.6) * step(0.2, df) * step(df, 0.55);
+			float slats = 0.85 + 0.15 * step(0.5, fract(v / 0.25));
+			albedo = mix(albedo, vec3(0.35, 0.37, 0.38) * slats, door);
+			float strip = step(5.4, v) * step(v, 6.1) * step(0.5, hash(vec2(floor(u / 6.0), face)));
+			albedo = mix(albedo, vec3(0.1, 0.12, 0.14), strip);
+			emit = strip * night * vec3(0.7, 0.85, 1.0) * 0.4;
+			rough = mix(0.55, 0.3, wet);
+			spec = 0.5;
+		}
+		// Everything far away settles to an average so windows don't shimmer.
+		vec3 far_col = style > 0.85 ? base * 0.7 : (style > 0.75 ? base * 0.8 : (style > 0.45 ? mix(base, vec3(0.12, 0.15, 0.18), 0.6) : base * 0.85));
+		albedo = mix(far_col, albedo, max(lod, 0.35));
 		albedo *= 1.0 - wet * 0.25;
+		rough = mix(rough, rough * 0.6, wet);
 	}
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
+	SPECULAR = spec;
 	EMISSION = emit;
 }

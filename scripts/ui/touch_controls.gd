@@ -25,13 +25,23 @@ var _font: Font
 
 func _ready() -> void:
 	Game.touch = self
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fit_screen()
+	get_viewport().size_changed.connect(_fit_screen)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = ThemeDB.fallback_font
 	_define_buttons()
 	Events.player_entered_vehicle.connect(func(_v): _set_mode("car"))
 	Events.player_exited_vehicle.connect(func(_v): _set_mode("foot"))
 	Events.settings_changed.connect(queue_redraw)
+
+
+## Cover the whole screen. (Anchors alone left this Control at 0x0 inside a
+## CanvasLayer, which put every button off-screen in v0.1.)
+func _fit_screen() -> void:
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	position = Vector2.ZERO
+	size = get_viewport().get_visible_rect().size
+	queue_redraw()
 
 
 func _define_buttons() -> void:
@@ -137,6 +147,8 @@ func _in_stick_zone(pos: Vector2) -> bool:
 func _input(event: InputEvent) -> void:
 	if not enabled:
 		return
+	if Game.using_gamepad and not (event is InputEventScreenTouch and event.pressed):
+		return
 	if event is InputEventScreenTouch:
 		_on_touch(make_input_local(event) as InputEventScreenTouch)
 	elif event is InputEventScreenDrag:
@@ -235,7 +247,7 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	if not enabled:
+	if not enabled or Game.using_gamepad:
 		return
 	var alpha: float = Game.settings.button_opacity
 	var s: float = Game.settings.button_scale

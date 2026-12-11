@@ -33,6 +33,9 @@ var _subtitle_queue: Array = []
 var _subtitle_time := 0.0
 var _theme: Theme
 
+## Controller face buttons share the wire colours (Xbox layout).
+const PAD_WIRE := {JOY_BUTTON_A: "GREEN", JOY_BUTTON_B: "RED", JOY_BUTTON_X: "BLUE", JOY_BUTTON_Y: "YELLOW"}
+const PAD_WIRE_LABEL := {"GREEN": "A", "RED": "B", "BLUE": "X", "YELLOW": "Y"}
 const WIRES := {"RED": Color(0.9, 0.15, 0.1), "BLUE": Color(0.15, 0.35, 0.95), "YELLOW": Color(0.95, 0.85, 0.1), "GREEN": Color(0.15, 0.75, 0.25)}
 
 
@@ -43,10 +46,11 @@ func _ready() -> void:
 	_theme = Theme.new()
 	_theme.default_font_size = 24
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.theme = _theme
 	add_child(_root)
+	_fit_root()
+	get_viewport().size_changed.connect(_fit_root)
 	_build_status()
 	_build_texts()
 	_build_pause_menu()
@@ -83,7 +87,6 @@ func _build_status() -> void:
 	minimap.position = Vector2(16, 16)
 	minimap.size = Vector2(210, 232)
 	_root.add_child(minimap)
-	minimap.blips.append({"pos": CityData.PLACES.micks_flat, "color": Color(0.3, 0.9, 0.4), "label": "H"})
 
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -155,10 +158,17 @@ func _build_texts() -> void:
 	_vehicle_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
+## Make the HUD root fill the screen (it was 0x0 in v0.1, piling the HUD into a corner).
+func _fit_root() -> void:
+	_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_root.position = Vector2.ZERO
+	_root.size = get_viewport().get_visible_rect().size
+
+
 func _build_loading() -> void:
 	_loading = ColorRect.new()
 	_loading.color = Color(0.07, 0.08, 0.09)
-	_loading.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_loading.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_loading)
 	var title := _label("THE SCHEME", _ls(64, Color(0.95, 0.8, 0.45), 0), _loading)
@@ -193,6 +203,7 @@ func set_objective(text: String) -> void:
 
 ## Queue a subtitle line: speaker name in caps, then the line.
 func say(speaker: String, text: String, seconds := 3.5) -> void:
+	text = Game.clean_text(text)
 	_subtitle_queue.append({"speaker": speaker, "text": text, "t": seconds})
 
 
@@ -244,7 +255,7 @@ func _process(delta: float) -> void:
 # --- Pause / settings menu -------------------------------------------------------
 func _build_pause_menu() -> void:
 	_pause_panel = PanelContainer.new()
-	_pause_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pause_panel.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.03, 0.04, 0.05, 0.86)
@@ -290,6 +301,11 @@ func toggle_pause_menu() -> void:
 	if Game.touch:
 		Game.touch.set_enabled(not paused)
 	_refresh_menu()
+	if Game.audio:
+		Game.audio.play("click", -6.0)
+	if paused:
+		# Lets a controller's D-pad and A button drive the menu straight away.
+		_pause_buttons.resume.grab_focus()
 
 
 func _refresh_menu() -> void:
@@ -312,6 +328,8 @@ func _refresh_menu() -> void:
 
 
 func _on_menu(id: String) -> void:
+	if Game.audio:
+		Game.audio.play("click", -6.0)
 	var s: Dictionary = Game.settings
 	match id:
 		"resume":
@@ -344,7 +362,10 @@ func _on_menu(id: String) -> void:
 		"time":
 			Game.time_of_day = fmod(Game.time_of_day + 3.0, 24.0)
 		"help":
-			notify("Left stick: move/steer.  Drag right side: camera.  RUN toggles jogging.  Tap ENTER near a car to get in (STEAL = hotwire).  Pause menu: steering, layout and graphics.", 8.0)
+			if Game.using_gamepad:
+				notify("CONTROLLER - Left stick: move/steer.  Right stick: camera.  A: jump.  Click left stick: run.  Y: enter/exit car.  RT: gas.  LT: brake/reverse.  B: handbrake.  Click right stick: horn.  Start: pause.", 10.0)
+			else:
+				notify("TOUCH - Left side: move/steer.  Drag right side: camera.  RUN toggles jogging.  Tap ENTER near a car to get in (STEAL = hotwire).  Pause menu: steering, layout and graphics.  A Bluetooth controller also works: just press a button.", 10.0)
 			toggle_pause_menu()
 			return
 		"quit":
@@ -390,7 +411,7 @@ func _build_hotwire() -> void:
 	vb.add_child(hb)
 	for wname in WIRES.keys():
 		var b := Button.new()
-		b.text = wname
+		b.text = "%s\n(%s)" % [wname, PAD_WIRE_LABEL[wname]]
 		b.custom_minimum_size = Vector2(140, 110)
 		var st := StyleBoxFlat.new()
 		st.bg_color = WIRES[wname]
@@ -445,9 +466,20 @@ func _hotwire_tick(delta: float) -> void:
 		_end_hotwire(false)
 
 
+func _input(event: InputEvent) -> void:
+	# Hotwire with a controller: press the face button of the wire's colour.
+	if _hotwire_panel.visible and event is InputEventJoypadButton and event.pressed:
+		var jb := event as InputEventJoypadButton
+		if PAD_WIRE.has(jb.button_index):
+			get_viewport().set_input_as_handled()
+			_on_wire(PAD_WIRE[jb.button_index])
+
+
 func _on_wire(wname: String) -> void:
 	if _hotwire_seq.is_empty():
 		return
+	if Game.audio:
+		Game.audio.play("spark", -4.0, randf_range(0.8, 1.3))
 	if _hotwire_seq[_hotwire_step] == wname:
 		_hotwire_step += 1
 		if _hotwire_step >= _hotwire_seq.size():

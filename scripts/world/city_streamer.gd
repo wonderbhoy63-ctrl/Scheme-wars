@@ -1,0 +1,981 @@
+class_name CityStreamer
+extends Node3D
+## Real Glasgow, streamed in 250 m tiles from data/map (made from Overture Maps /
+## OpenStreetMap data by tools/osm/build_map.py).
+##
+## Each tile has two levels:
+##   base   ground, river, parks, roads, rails, buildings, bridges (drawn out to the
+##          view distance so the skyline is there)
+##   extras trees, street lamps, traffic lights, bus shelters, benches, walls,
+##          chimneys, collision and parking spots (only near the player)
+## Tiles are built a few per frame so driving never stalls, and freed when far away.
+##
+## Other systems read:
+##   parking_spots   kerbside spots in loaded tiles  [{id, pos, yaw}]
+##   lamp_positions  lamp heads near the player (for the street-light pool)
+##   signal_phase    "ns" / "ew" / "amber" for traffic
+##   landmark(name)  world position of a named landmark
+
+const TILE := 250.0
+const DATA := "res://data/map/"
+const EXTRAS_RADIUS := 380.0
+const WATER_SURFACE := -2.0
+const SHALLOW_SURFACE := -0.3
+
+var index := {}
+var tile_set := {}            # Vector2i -> true (tiles that exist on disk)
+var tiles := {}               # Vector2i -> record
+var parking_spots: Array = []
+var lamp_positions := PackedVector3Array()
+var signal_phase := "ns"
+var view_radius := 700.0
+
+var building_material: ShaderMaterial
+var road_material: ShaderMaterial
+var pave_material: ShaderMaterial
+var plaza_material: ShaderMaterial
+var path_material: ShaderMaterial
+var grass_material: ShaderMaterial
+var water_material: ShaderMaterial
+var quay_material: ShaderMaterial
+var lamp_head_material: StandardMaterial3D
+var prop_material: StandardMaterial3D
+var tl_materials := {}        # "ns_r" etc.
+
+var _meshes := {}             # shared prop meshes
+var _focus := Vector3.ZERO
+var _stream_timer := 0.0
+var _queue: Array = []        # [[key, level]]
+var _signal_time := 0.0
+var _light_pool: Array = []
+var _light_timer := 0.0
+var _rng := RandomNumberGenerator.new()
+
+
+# =============================================================================
+# Setup
+# =============================================================================
+func build() -> void:
+	var f := FileAccess.open(DATA + "index.json", FileAccess.READ)
+	index = JSON.parse_string(f.get_as_text())
+	for t in index.tiles:
+		tile_set[Vector2i(int(t[0]), int(t[1]))] = true
+	_make_materials()
+	_make_meshes()
+	_make_light_pool()
+	# The river bed: anything that falls in the Clyde lands here.
+	var floor_body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = WorldBoundaryShape3D.new()
+	floor_body.add_child(cs)
+	floor_body.position.y = -6.0
+	add_child(floor_body)
+	Landmarks.build(self)
+
+
+## Build everything around a point right now (used at start-up and on teleports).
+func load_around(p: Vector3) -> void:
+	_focus = p
+	_update_wanted_tiles()
+	while not _queue.is_empty():
+		var job: Array = _queue.pop_front()
+		_build_job(job)
+
+
+func landmark(name_: String) -> Vector3:
+	var l: Array = index.landmarks.get(name_, [0, 0])
+	return Vector3(l[0], 0, l[1])
+
+
+## World position of a real longitude/latitude (same projection as build_map.py).
+func geo(lon: float, lat: float) -> Vector3:
+	var o: Array = index.origin
+	var kx := cos(deg_to_rad(float(o[1]))) * 111320.0
+	return Vector3((lon - float(o[0])) * kx, 0, -(lat - float(o[1])) * 110574.0)
+
+
+func district_at(p: Vector3) -> String:
+	var best := ""
+	var bd := INF
+	for d in index.districts:
+		var dd: float = Vector2(d[1], d[2]).distance_squared_to(Vector2(p.x, p.z))
+		if dd < bd:
+			bd = dd
+			best = d[0]
+	return best
+
+
+func bounds() -> Rect2:
+	var b: Array = index.bounds
+	return Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
+
+
+func _make_materials() -> void:
+	building_material = _shader("building")
+	building_material.set_shader_parameter("real_map", true)
+	road_material = _shader("road")
+	pave_material = _shader("pavement")
+	plaza_material = _shader("pavement")
+	plaza_material.set_shader_parameter("tint", Vector3(0.46, 0.41, 0.37))
+	path_material = _shader("pavement")
+	path_material.set_shader_parameter("tint", Vector3(0.34, 0.31, 0.27))
+	grass_material = _shader("grass")
+	water_material = _shader("water")
+	quay_material = _shader("quay")
+	lamp_head_material = StandardMaterial3D.new()
+	lamp_head_material.albedo_color = Color(1.0, 0.9, 0.7)
+	lamp_head_material.emission_enabled = true
+	lamp_head_material.emission = Color(1.0, 0.8, 0.5)
+	prop_material = StandardMaterial3D.new()
+	prop_material.vertex_color_use_as_albedo = true
+	prop_material.roughness = 0.8
+	for axis in ["ns", "ew"]:
+		for l in ["r", "a", "g"]:
+			var m := StandardMaterial3D.new()
+			var col := {"r": Color(1, 0.1, 0.05), "a": Color(1, 0.6, 0.05), "g": Color(0.2, 1, 0.4)}[l] as Color
+			m.albedo_color = col * 0.3
+			m.emission_enabled = true
+			m.emission = col
+			tl_materials["%s_%s" % [axis, l]] = m
+
+
+func _shader(name_: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/%s.gdshader" % name_)
+	return m
+
+
+func _make_meshes() -> void:
+	var box := BoxMesh.new()
+	box.material = prop_material
+	_meshes.box = box
+	# Tree: trunk plus three overlapping low-poly crowns, one mesh, coloured per instance.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.14
+	trunk.bottom_radius = 0.22
+	trunk.height = 3.2
+	trunk.radial_segments = 6
+	trunk.rings = 1
+	st.set_color(Color(0.22, 0.17, 0.12))
+	st.append_from(trunk, 0, Transform3D(Basis(), Vector3(0, 1.6, 0)))
+	var crown := SphereMesh.new()
+	crown.radius = 1.0
+	crown.height = 1.7
+	crown.radial_segments = 8
+	crown.rings = 5
+	for c in [[Vector3(0, 4.6, 0), 2.3], [Vector3(0.9, 3.9, 0.4), 1.7], [Vector3(-0.8, 4.0, -0.5), 1.8], [Vector3(0.1, 5.6, 0.2), 1.5]]:
+		st.append_from(crown, 0, Transform3D(Basis().scaled(Vector3.ONE * float(c[1])), c[0]))
+	st.generate_normals()
+	var tree := st.commit()
+	var tm := StandardMaterial3D.new()
+	tm.vertex_color_use_as_albedo = true
+	tm.roughness = 0.9
+	tree.surface_set_material(0, tm)
+	_meshes.tree = tree
+	# Glasgow lamp standard: tall grey pole with a flat head on an outreach arm.
+	var pole := BoxMesh.new()
+	pole.size = Vector3(0.16, 8.0, 0.16)
+	pole.material = _flat(Color(0.25, 0.27, 0.29), 0.5, 0.5)
+	_meshes.pole = pole
+	var head := BoxMesh.new()
+	head.size = Vector3(0.45, 0.16, 0.9)
+	head.material = lamp_head_material
+	_meshes.lamp_head = head
+	var arm := BoxMesh.new()
+	arm.size = Vector3(0.08, 0.08, 1.4)
+	arm.material = pole.material
+	_meshes.arm = arm
+	var lens := BoxMesh.new()
+	lens.size = Vector3(0.22, 0.22, 0.12)
+	_meshes.lens = lens
+
+
+func _flat(c: Color, metal := 0.0, rough := 0.85) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.metallic = metal
+	m.roughness = rough
+	return m
+
+
+# =============================================================================
+# Per frame
+# =============================================================================
+func _process(delta: float) -> void:
+	var night := Game.night_factor()
+	var wet := 0.0
+	if Game.weather:
+		wet = Game.weather.wetness
+	building_material.set_shader_parameter("night", night)
+	for m in [building_material, road_material, pave_material, plaza_material, path_material, grass_material]:
+		(m as ShaderMaterial).set_shader_parameter("wet", wet)
+	lamp_head_material.emission_energy_multiplier = 0.2 + night * 3.5
+	_update_signals(delta)
+
+	var cam := get_viewport().get_camera_3d()
+	if Game.player:
+		_focus = Game.player.global_position
+	elif cam:
+		_focus = cam.global_position
+	view_radius = [520.0, 750.0, 1050.0][clampi(int(Game.settings.graphics), 0, 2)]
+	_stream_timer -= delta
+	if _stream_timer <= 0.0:
+		_stream_timer = 0.3
+		_update_wanted_tiles()
+	# Build within a time budget so frames stay smooth.
+	var t0 := Time.get_ticks_usec()
+	while not _queue.is_empty() and Time.get_ticks_usec() - t0 < 6000:
+		_build_job(_queue.pop_front())
+	_light_timer -= delta
+	if _light_timer <= 0.0:
+		_light_timer = 0.5
+		_update_light_pool(night)
+
+
+func _update_wanted_tiles() -> void:
+	var fx := _focus.x
+	var fz := _focus.z
+	var want := {}
+	var r := int(ceil(view_radius / TILE))
+	var cx := int(floor(fx / TILE))
+	var cz := int(floor(fz / TILE))
+	for ix in range(cx - r, cx + r + 1):
+		for iz in range(cz - r, cz + r + 1):
+			var key := Vector2i(ix, iz)
+			if not tile_set.has(key):
+				continue
+			var d := _tile_dist(key, fx, fz)
+			if d < view_radius:
+				want[key] = 2 if d < EXTRAS_RADIUS else 1
+	# Unload / downgrade.
+	for key in tiles.keys():
+		var rec: Dictionary = tiles[key]
+		var lvl: int = want.get(key, 0)
+		var d2 := _tile_dist(key, fx, fz)
+		if lvl == 0 and d2 > view_radius + 120.0:
+			_free_tile(key)
+		elif rec.level == 2 and lvl < 2 and d2 > EXTRAS_RADIUS + 100.0:
+			_free_extras(rec)
+			rec.level = 1
+	# Queue what is missing, nearest first.
+	_queue.clear()
+	for key in want.keys():
+		var have: int = tiles[key].level if tiles.has(key) else 0
+		if want[key] > have:
+			_queue.append([key, want[key], _tile_dist(key, fx, fz)])
+	_queue.sort_custom(func(a, b): return a[2] < b[2])
+
+
+func _tile_dist(key: Vector2i, fx: float, fz: float) -> float:
+	var x0 := key.x * TILE
+	var z0 := key.y * TILE
+	var dx := maxf(0.0, maxf(x0 - fx, fx - (x0 + TILE)))
+	var dz := maxf(0.0, maxf(z0 - fz, fz - (z0 + TILE)))
+	return sqrt(dx * dx + dz * dz)
+
+
+func _build_job(job: Array) -> void:
+	var key: Vector2i = job[0]
+	var level: int = job[1]
+	if not tiles.has(key):
+		var f := FileAccess.open(DATA + "tiles/%d_%d.json" % [key.x, key.y], FileAccess.READ)
+		if f == null:
+			tile_set.erase(key)
+			return
+		var data: Dictionary = JSON.parse_string(f.get_as_text())
+		var rec := {"level": 0, "data": data, "base": [], "extras": [], "body": RID(), "shapes": [], "spots": [], "lamps": PackedVector3Array()}
+		tiles[key] = rec
+		_build_base(key, rec)
+		rec.level = 1
+	var r: Dictionary = tiles[key]
+	if level >= 2 and r.level < 2:
+		_build_extras(key, r)
+		r.level = 2
+		_refresh_registries()
+
+
+func _free_tile(key: Vector2i) -> void:
+	var rec: Dictionary = tiles[key]
+	_free_extras(rec)
+	for n in rec.base:
+		(n as Node).queue_free()
+	tiles.erase(key)
+
+
+func _free_extras(rec: Dictionary) -> void:
+	for n in rec.extras:
+		(n as Node).queue_free()
+	rec.extras = []
+	if rec.body.is_valid():
+		PhysicsServer3D.free_rid(rec.body)
+		rec.body = RID()
+	for s in rec.shapes:
+		PhysicsServer3D.free_rid(s)
+	rec.shapes = []
+	rec.spots = []
+	rec.lamps = PackedVector3Array()
+	_refresh_registries()
+
+
+func _refresh_registries() -> void:
+	parking_spots.clear()
+	lamp_positions = PackedVector3Array()
+	for key in tiles.keys():
+		var rec: Dictionary = tiles[key]
+		parking_spots.append_array(rec.spots)
+		lamp_positions.append_array(rec.lamps)
+
+
+func _exit_tree() -> void:
+	for key in tiles.keys():
+		var rec: Dictionary = tiles[key]
+		if rec.body.is_valid():
+			PhysicsServer3D.free_rid(rec.body)
+		for s in rec.shapes:
+			PhysicsServer3D.free_rid(s)
+
+
+# =============================================================================
+# Geometry helpers
+# =============================================================================
+class MeshBuf:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+
+	## Adds a triangle whose front face points along `want` (Godot draws clockwise faces).
+	func tri(a: Vector3, b: Vector3, cc: Vector3, normal: Vector3, col := Color.WHITE,
+			ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO, u2 := Vector2.ZERO) -> void:
+		if (b - a).cross(cc - a).dot(normal) > 0.0:
+			var t := b
+			b = cc
+			cc = t
+			var tu := ub
+			ub = uc
+			uc = tu
+		v.append(a); v.append(b); v.append(cc)
+		n.append(normal); n.append(normal); n.append(normal)
+		c.append(col); c.append(col); c.append(col)
+		uv.append(ua); uv.append(ub); uv.append(uc)
+		uv2.append(u2); uv2.append(u2); uv2.append(u2)
+
+	func quad(a: Vector3, b: Vector3, cc: Vector3, d: Vector3, normal: Vector3, col := Color.WHITE,
+			ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO, ud := Vector2.ZERO, u2 := Vector2.ZERO) -> void:
+		tri(a, b, cc, normal, col, ua, ub, uc, u2)
+		tri(a, cc, d, normal, col, ua, uc, ud, u2)
+
+	func commit(mat: Material) -> ArrayMesh:
+		if v.is_empty():
+			return null
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_NORMAL] = n
+		arr[Mesh.ARRAY_COLOR] = c
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_TEX_UV2] = uv2
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		m.surface_set_material(0, mat)
+		return m
+
+
+func _add_mesh(rec: Dictionary, list: String, origin: Vector3, buf: MeshBuf, mat: Material, shadows := false, range_end := 0.0) -> MeshInstance3D:
+	var mesh := buf.commit(mat)
+	if mesh == null:
+		return null
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = origin
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if range_end > 0.0:
+		mi.visibility_range_end = range_end
+		mi.visibility_range_end_margin = 20.0
+	add_child(mi)
+	(rec[list] as Array).append(mi)
+	return mi
+
+
+static func _pts(flat: Array, start := 0, count := -1) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var end := flat.size() if count < 0 else start + count * 2
+	var i := start
+	while i < end:
+		out.append(Vector2(float(flat[i]) * 0.1, float(flat[i + 1]) * 0.1))
+		i += 2
+	return out
+
+
+func _flat_tris(buf: MeshBuf, flat: Array, y: float, col := Color.WHITE) -> void:
+	var i := 0
+	while i + 5 < flat.size():
+		var a := Vector3(flat[i] * 0.1, y, flat[i + 1] * 0.1)
+		var b := Vector3(flat[i + 2] * 0.1, y, flat[i + 3] * 0.1)
+		var c := Vector3(flat[i + 4] * 0.1, y, flat[i + 5] * 0.1)
+		buf.tri(a, b, c, Vector3.UP, col)
+		i += 6
+
+
+# =============================================================================
+# Base level
+# =============================================================================
+func _build_base(key: Vector2i, rec: Dictionary) -> void:
+	var d: Dictionary = rec.data
+	var origin := Vector3(key.x * TILE, 0, key.y * TILE)
+	_rng.seed = hash(key)
+	# Ground (pavement-grey), with holes where there is water.
+	var g := MeshBuf.new()
+	if d.has("ground"):
+		_flat_tris(g, d.ground, 0.0)
+	else:
+		g.quad(Vector3(0, 0, 0), Vector3(TILE, 0, 0), Vector3(TILE, 0, TILE), Vector3(0, 0, TILE), Vector3.UP)
+	_add_mesh(rec, "base", origin, g, pave_material)
+	if d.has("green"):
+		var gb := MeshBuf.new()
+		_flat_tris(gb, d.green, 0.02)
+		_add_mesh(rec, "base", origin, gb, grass_material)
+	if d.has("plaza"):
+		var pb := MeshBuf.new()
+		_flat_tris(pb, d.plaza, 0.015)
+		_add_mesh(rec, "base", origin, pb, plaza_material)
+	if d.has("water") or d.has("shallow"):
+		var wb := MeshBuf.new()
+		if d.has("water"):
+			_flat_tris(wb, d.water, WATER_SURFACE)
+		if d.has("shallow"):
+			_flat_tris(wb, d.shallow, SHALLOW_SURFACE)
+		_add_mesh(rec, "base", origin, wb, water_material)
+	if d.has("quay"):
+		var qb := MeshBuf.new()
+		var q: Array = d.quay
+		var i := 0
+		while i + 4 < q.size():
+			var a := Vector2(q[i], q[i + 1]) * 0.1
+			var b := Vector2(q[i + 2], q[i + 3]) * 0.1
+			var depth: float = float(q[i + 4]) * 0.1 + 1.0
+			var nrm := Vector3(b.y - a.y, 0, a.x - b.x).normalized()
+			qb.quad(Vector3(a.x, 0.02, a.y), Vector3(b.x, 0.02, b.y), Vector3(b.x, -depth, b.y), Vector3(a.x, -depth, a.y), nrm)
+			i += 5
+		_add_mesh(rec, "base", origin, qb, quay_material)
+	if d.has("decks"):
+		var db := MeshBuf.new()
+		_flat_tris(db, d.decks, 0.0)
+		var dk: Array = d.decks
+		var j := 0
+		while j + 5 < dk.size():
+			var a2 := Vector3(dk[j] * 0.1, -1.4, dk[j + 1] * 0.1)
+			var b2 := Vector3(dk[j + 2] * 0.1, -1.4, dk[j + 3] * 0.1)
+			var c2 := Vector3(dk[j + 4] * 0.1, -1.4, dk[j + 5] * 0.1)
+			db.tri(a2, b2, c2, Vector3.DOWN)
+			j += 6
+		_add_mesh(rec, "base", origin, db, pave_material, true)
+	if d.has("roads"):
+		_build_roads(rec, origin, d.roads)
+	if d.has("rails"):
+		_build_rails(rec, origin, d.rails)
+	if d.has("bldg"):
+		_build_buildings(rec, origin, d.bldg)
+
+
+func _build_roads(rec: Dictionary, origin: Vector3, roads: Array) -> void:
+	var rb := MeshBuf.new()
+	var fb := MeshBuf.new()
+	var pb := MeshBuf.new()
+	for r in roads:
+		var arr: Array = r
+		var cid: int = arr[0]
+		var hw: float = float(arr[1]) * 0.05
+		var pts := _pts(arr, 2)
+		if pts.size() < 2:
+			continue
+		var buf: MeshBuf = rb
+		var y := 0.04 + (8 - cid) * 0.003
+		var col := Color(1.0 if cid <= 4 else 0.0, 0.0, 1.0 if cid == 0 else 0.0)
+		if cid == 8:
+			buf = fb
+			y = 0.03
+		elif cid == 7:
+			buf = pb
+			y = 0.035
+		_ribbon(buf, pts, hw, y, col)
+	_add_mesh(rec, "base", origin, rb, road_material)
+	_add_mesh(rec, "base", origin, fb, path_material, false, 400.0)
+	_add_mesh(rec, "base", origin, pb, plaza_material)
+
+
+## A flat strip along a polyline with mitred corners. UV.x across (0-1), UV.y metres along.
+func _ribbon(buf: MeshBuf, pts: PackedVector2Array, hw: float, y: float, col: Color) -> void:
+	var n := pts.size()
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for i in n:
+		var dir_in := (pts[i] - pts[i - 1]).normalized() if i > 0 else (pts[1] - pts[0]).normalized()
+		var dir_out := (pts[i + 1] - pts[i]).normalized() if i < n - 1 else dir_in
+		var tangent := (dir_in + dir_out).normalized()
+		if tangent.length_squared() < 0.01:
+			tangent = dir_out
+		var normal := Vector2(-tangent.y, tangent.x)
+		var miter := hw / maxf(0.4, normal.dot(Vector2(-dir_out.y, dir_out.x)))
+		left.append(pts[i] + normal * miter)
+		right.append(pts[i] - normal * miter)
+	var dist := 0.0
+	for i in n - 1:
+		var seg := pts[i].distance_to(pts[i + 1])
+		var a := Vector3(left[i].x, y, left[i].y)
+		var b := Vector3(left[i + 1].x, y, left[i + 1].y)
+		var c := Vector3(right[i + 1].x, y, right[i + 1].y)
+		var d := Vector3(right[i].x, y, right[i].y)
+		buf.quad(a, b, c, d, Vector3.UP, col, Vector2(0, dist), Vector2(0, dist + seg), Vector2(1, dist + seg), Vector2(1, dist))
+		dist += seg
+
+
+func _build_rails(rec: Dictionary, origin: Vector3, rails: Array) -> void:
+	var bb := MeshBuf.new()
+	for r in rails:
+		var pts := _pts(r)
+		if pts.size() < 2:
+			continue
+		_ribbon(bb, pts, 1.7, 0.06, Color(0.28, 0.25, 0.22))
+		for side in [-0.72, 0.72]:
+			var off := PackedVector2Array()
+			for i in pts.size():
+				var dir := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized()
+				off.append(pts[i] + Vector2(-dir.y, dir.x) * side)
+			_ribbon(bb, off, 0.05, 0.2, Color(0.45, 0.42, 0.4))
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.8
+	_add_mesh(rec, "base", origin, bb, m)
+
+
+func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
+	var wb := MeshBuf.new()
+	var faces := PackedVector3Array()   # collision, tile-relative
+	var chimneys: Array = []
+	for bd in blds:
+		var b: Dictionary = bd
+		var h: float = float(b.h) * 0.1
+		var style: float = float(b.s) * 0.01
+		var cc: Array = b.c
+		var col := Color(cc[0] / 255.0, cc[1] / 255.0, cc[2] / 255.0, style)
+		var seed := _rng.randf()
+		var rings: Array = b.n
+		var flat: Array = b.p
+		var all_pts := _pts(flat)
+		var inset: float = float(b.get("i", 0)) * 0.1
+		var rise: float = float(b.get("r", 0)) * 0.1
+		var top := PackedVector2Array()
+		var start := 0
+		var edge_id := 0
+		for rn in rings:
+			var count: int = rn
+			var u := 0.0
+			for k in count:
+				var p := all_pts[start + k]
+				var q := all_pts[start + (k + 1) % count]
+				var seg := p.distance_to(q)
+				if seg < 0.05:
+					continue
+				var nrm := Vector3(q.y - p.y, 0, p.x - q.x) / seg   # outward (rings are CCW, holes CW)
+				var a := Vector3(p.x, 0, p.y)
+				var bq := Vector3(q.x, 0, q.y)
+				var u2 := Vector2(seed, float(edge_id))
+				wb.quad(a, bq, bq + Vector3(0, h, 0), a + Vector3(0, h, 0), nrm, col,
+						Vector2(u, 0), Vector2(u + seg, 0), Vector2(u + seg, h), Vector2(u, h), u2)
+				faces.append_array([a, bq, bq + Vector3(0, h, 0), a, bq + Vector3(0, h, 0), a + Vector3(0, h, 0)])
+				u += seg
+				edge_id += 1
+			# Inset ring for a hipped slate roof.
+			for k in count:
+				if inset <= 0.0:
+					top.append(all_pts[start + k])
+					continue
+				var p0 := all_pts[start + (k - 1 + count) % count]
+				var p1 := all_pts[start + k]
+				var p2 := all_pts[start + (k + 1) % count]
+				var e1 := (p1 - p0).normalized()
+				var e2 := (p2 - p1).normalized()
+				var in1 := Vector2(-e1.y, e1.x)   # inward (left of travel)
+				var in2 := Vector2(-e2.y, e2.x)
+				var bis := (in1 + in2).normalized()
+				if bis.length_squared() < 0.01:
+					bis = in1
+				var s := inset / maxf(0.45, bis.dot(in1))
+				top.append(p1 + bis * minf(s, inset * 2.2))
+			start += count
+		var tris: Array = b.t
+		var roof_y := h + rise
+		var roof_col := col if inset <= 0.0 else Color(0.2, 0.21, 0.24, 0.35)
+		# Roof top.
+		var t := 0
+		while t + 2 < tris.size():
+			var a3 := top[int(tris[t])]
+			var b3 := top[int(tris[t + 1])]
+			var c3 := top[int(tris[t + 2])]
+			wb.tri(Vector3(a3.x, roof_y, a3.y), Vector3(b3.x, roof_y, b3.y), Vector3(c3.x, roof_y, c3.y), Vector3.UP, roof_col)
+			t += 3
+		# Roof slopes.
+		if inset > 0.0:
+			var st := 0
+			for rn in rings:
+				var count2: int = rn
+				for k in count2:
+					var i0 := st + k
+					var i1 := st + (k + 1) % count2
+					var A := Vector3(all_pts[i0].x, h, all_pts[i0].y)
+					var B := Vector3(all_pts[i1].x, h, all_pts[i1].y)
+					var C := Vector3(top[i1].x, roof_y, top[i1].y)
+					var D := Vector3(top[i0].x, roof_y, top[i0].y)
+					var sn := (B - A).cross(D - A).normalized()
+					if sn.y < 0.0:
+						sn = -sn
+					wb.quad(A, B, C, D, sn, roof_col)
+				st += count2
+			# Chimney stacks on tenements and houses.
+			if style >= 0.79 and rings.size() > 0:
+				var n0: int = rings[0]
+				var step := maxi(2, n0 / 3)
+				var k2 := 0
+				while k2 < n0:
+					chimneys.append(Vector3(top[k2].x, roof_y, top[k2].y))
+					k2 += step
+	var mi := _add_mesh(rec, "base", origin, wb, building_material, true, view_radius + 200.0)
+	if mi:
+		mi.visibility_range_end = 0.0
+	rec["bfaces"] = faces
+	rec["chimneys"] = chimneys
+
+
+# =============================================================================
+# Extras level: props, collision, parking
+# =============================================================================
+func _build_extras(key: Vector2i, rec: Dictionary) -> void:
+	var d: Dictionary = rec.data
+	var origin := Vector3(key.x * TILE, 0, key.y * TILE)
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_space(body, get_world_3d().space)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), origin))
+	PhysicsServer3D.body_set_collision_layer(body, 1)
+	rec.body = body
+
+	# Ground collision: the tile square, or its land triangles where there is water.
+	var gfaces := PackedVector3Array()
+	if d.has("ground"):
+		var gg: Array = d.ground
+		var i := 0
+		while i + 5 < gg.size():
+			gfaces.append(Vector3(gg[i] * 0.1, 0, gg[i + 1] * 0.1))
+			gfaces.append(Vector3(gg[i + 2] * 0.1, 0, gg[i + 3] * 0.1))
+			gfaces.append(Vector3(gg[i + 4] * 0.1, 0, gg[i + 5] * 0.1))
+			i += 6
+	else:
+		gfaces.append_array([Vector3(0, 0, 0), Vector3(TILE, 0, 0), Vector3(TILE, 0, TILE), Vector3(0, 0, 0), Vector3(TILE, 0, TILE), Vector3(0, 0, TILE)])
+	if d.has("decks"):
+		var dk: Array = d.decks
+		var j := 0
+		while j + 5 < dk.size():
+			gfaces.append(Vector3(dk[j] * 0.1, 0, dk[j + 1] * 0.1))
+			gfaces.append(Vector3(dk[j + 2] * 0.1, 0, dk[j + 3] * 0.1))
+			gfaces.append(Vector3(dk[j + 4] * 0.1, 0, dk[j + 5] * 0.1))
+			j += 6
+	if d.has("quay"):
+		var q: Array = d.quay
+		var qi := 0
+		while qi + 4 < q.size():
+			var a := Vector3(q[qi] * 0.1, 0, q[qi + 1] * 0.1)
+			var b := Vector3(q[qi + 2] * 0.1, 0, q[qi + 3] * 0.1)
+			var dep := Vector3(0, -float(q[qi + 4]) * 0.1 - 1.0, 0)
+			gfaces.append_array([a, b, b + dep, a, b + dep, a + dep])
+			qi += 5
+	gfaces.append_array(rec.get("bfaces", PackedVector3Array()))
+	_add_concave(rec, gfaces)
+
+	var props := _PropBatch.new()
+	# Trees.
+	if d.has("trees"):
+		var tr: Array = d.trees
+		var mm_x: Array = []
+		var mm_c: Array = []
+		var i := 0
+		while i + 2 < tr.size():
+			var p := Vector3(tr[i] * 0.1, 0, tr[i + 1] * 0.1)
+			var s: float = float(tr[i + 2]) * 0.01
+			var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.85, 1.2), s))
+			mm_x.append(Transform3D(basis, p))
+			var leaf := Color(0.16, 0.27, 0.1).lerp(Color(0.27, 0.33, 0.13), _rng.randf())
+			mm_c.append(leaf)
+			_add_box_shape(rec, origin + p + Vector3(0, 1.5, 0), Vector3(0.25, 1.5, 0.25), 0.0)
+			i += 3
+		_add_multimesh(rec, origin, _meshes.tree, mm_x, mm_c, 300.0, true)
+	# Street lamps.
+	if d.has("lamps"):
+		var lp: Array = d.lamps
+		var poles: Array = []
+		var heads: Array = []
+		var arms: Array = []
+		var i := 0
+		while i + 1 < lp.size():
+			var p := Vector3(lp[i] * 0.1, 0, lp[i + 1] * 0.1)
+			var yaw := _rng.randf() * TAU
+			poles.append(Transform3D(Basis(), p + Vector3(0, 4.0, 0)))
+			var b := Basis(Vector3.UP, yaw)
+			arms.append(Transform3D(b, p + Vector3(0, 7.9, 0) + b * Vector3(0, 0, -0.7)))
+			var hp := p + Vector3(0, 7.85, 0) + b * Vector3(0, 0, -1.3)
+			heads.append(Transform3D(b, hp))
+			rec.lamps.append(origin + hp)
+			_add_box_shape(rec, origin + p + Vector3(0, 2.0, 0), Vector3(0.1, 2.0, 0.1), 0.0)
+			i += 2
+		_add_multimesh(rec, origin, _meshes.pole, poles, [], 260.0)
+		_add_multimesh(rec, origin, _meshes.arm, arms, [], 200.0)
+		_add_multimesh(rec, origin, _meshes.lamp_head, heads, [], 400.0)
+	# Traffic lights: pole, head and three lenses lit by the signal phase.
+	if d.has("signals"):
+		var sg: Array = d.signals
+		var lens := {}
+		var i := 0
+		while i + 2 < sg.size():
+			var p := Vector3(sg[i] * 0.1, 0, sg[i + 1] * 0.1)
+			var yaw: float = float(sg[i + 2]) * 0.01
+			var axis := "ns" if absf(cos(yaw)) > 0.707 else "ew"
+			var b := Basis(Vector3.UP, yaw)
+			props.add(p + Vector3(0, 1.6, 0), Vector3(0.13, 3.2, 0.13), Color(0.12, 0.12, 0.12), yaw)
+			props.add(p + Vector3(0, 3.0, 0), Vector3(0.36, 1.0, 0.3), Color(0.06, 0.06, 0.06), yaw)
+			for l in ["r", "a", "g"]:
+				var off := {"r": 0.3, "a": 0.0, "g": -0.3}[l] as float
+				var k: String = "%s_%s" % [axis, l]
+				if not lens.has(k):
+					lens[k] = []
+				# Faces oncoming traffic along the road.
+				(lens[k] as Array).append(Transform3D(b, p + Vector3(0, 3.0 + off, 0) + b * Vector3(0, 0, 0.17)))
+			_add_box_shape(rec, origin + p + Vector3(0, 1.6, 0), Vector3(0.1, 1.6, 0.1), 0.0)
+			i += 3
+		for k in lens.keys():
+			var mesh: BoxMesh = _meshes.lens.duplicate()
+			mesh.material = tl_materials[k]
+			_add_multimesh(rec, origin, mesh, lens[k], [], 220.0)
+	# Bus shelters.
+	if d.has("bus"):
+		var bs: Array = d.bus
+		var i := 0
+		while i + 2 < bs.size():
+			var p := Vector3(bs[i] * 0.1, 0, bs[i + 1] * 0.1)
+			var yaw: float = float(bs[i + 2]) * 0.01
+			var b := Basis(Vector3.UP, yaw)
+			var right := b * Vector3(1, 0, 0)
+			var back := p + right * 1.0
+			props.add(back + Vector3(0, 1.25, 0), Vector3(0.06, 2.3, 3.6), Color(0.55, 0.65, 0.7), yaw)
+			props.add(p + right * 0.3 + Vector3(0, 2.5, 0), Vector3(1.6, 0.1, 3.8), Color(0.2, 0.22, 0.25), yaw)
+			props.add(p + right * 0.6 + Vector3(0, 0.45, 0), Vector3(0.35, 0.08, 2.4), Color(0.25, 0.27, 0.3), yaw)
+			props.add(p + b * Vector3(0, 0, 2.6) + Vector3(0, 1.4, 0), Vector3(0.08, 2.8, 0.08), Color(0.3, 0.3, 0.32), yaw)
+			props.add(p + b * Vector3(0, 0, 2.6) + Vector3(0, 2.6, 0), Vector3(0.06, 0.5, 0.5), Color(0.95, 0.75, 0.1), yaw)
+			_add_box_shape(rec, origin + back + Vector3(0, 1.25, 0), Vector3(0.05, 1.15, 1.8), yaw)
+			i += 3
+	# Benches and bollards.
+	if d.has("bench"):
+		var bn: Array = d.bench
+		var i := 0
+		while i + 2 < bn.size():
+			var p := Vector3(bn[i] * 0.1, 0, bn[i + 1] * 0.1)
+			var yaw: float = float(bn[i + 2]) * 0.01
+			var b := Basis(Vector3.UP, yaw)
+			props.add(p + Vector3(0, 0.45, 0), Vector3(1.8, 0.08, 0.45), Color(0.35, 0.24, 0.15), yaw)
+			props.add(p + Vector3(0, 0.75, 0) + b * Vector3(0, 0, 0.22), Vector3(1.8, 0.45, 0.06), Color(0.35, 0.24, 0.15), yaw)
+			props.add(p + Vector3(0, 0.22, 0), Vector3(1.6, 0.44, 0.35), Color(0.12, 0.12, 0.12), yaw)
+			i += 3
+	if d.has("bollard"):
+		var bl: Array = d.bollard
+		var i := 0
+		while i + 1 < bl.size():
+			var p := Vector3(bl[i] * 0.1, 0, bl[i + 1] * 0.1)
+			props.add(p + Vector3(0, 0.5, 0), Vector3(0.18, 1.0, 0.18), Color(0.12, 0.12, 0.13), 0.0)
+			_add_box_shape(rec, origin + p + Vector3(0, 0.5, 0), Vector3(0.1, 0.5, 0.1), 0.0)
+			i += 2
+	# Walls, fences and hedges.
+	if d.has("walls"):
+		for w in d.walls:
+			var arr: Array = w
+			var kind: int = arr[0]
+			var pts := _pts(arr, 1)
+			var hh: float = [1.2, 1.4, 1.5][kind]
+			var thick: float = [0.35, 0.06, 0.8][kind]
+			var col: Color = [Color(0.42, 0.36, 0.31), Color(0.1, 0.12, 0.1), Color(0.13, 0.22, 0.09)][kind]
+			for k in pts.size() - 1:
+				var a := pts[k]
+				var b := pts[k + 1]
+				var len := a.distance_to(b)
+				if len < 0.2:
+					continue
+				var mid := (a + b) * 0.5
+				var yaw := atan2(b.x - a.x, b.y - a.y)
+				var c := Vector3(mid.x, hh * 0.5, mid.y)
+				props.add(c, Vector3(thick, hh, len + thick * 0.5), col, yaw)
+				if kind == 1:
+					# Railings: add a top rail and posts look via a second thin box.
+					props.add(c + Vector3(0, hh * 0.5, 0), Vector3(0.08, 0.06, len), col, yaw)
+				_add_box_shape(rec, origin + c, Vector3(maxf(thick, 0.15), hh, len) * 0.5, yaw)
+	# Bridge parapets.
+	if d.has("parapets"):
+		var pp: Array = d.parapets
+		var i := 0
+		while i + 3 < pp.size():
+			var a := Vector2(pp[i], pp[i + 1]) * 0.1
+			var b := Vector2(pp[i + 2], pp[i + 3]) * 0.1
+			var len := a.distance_to(b)
+			var mid := (a + b) * 0.5
+			var yaw := atan2(b.x - a.x, b.y - a.y)
+			var c := Vector3(mid.x, 0.55, mid.y)
+			props.add(c, Vector3(0.4, 1.1, len + 0.3), Color(0.36, 0.34, 0.3), yaw)
+			props.add(Vector3(mid.x, -0.7, mid.y), Vector3(0.6, 1.4, len + 0.3), Color(0.3, 0.29, 0.27), yaw)
+			_add_box_shape(rec, origin + c, Vector3(0.2, 0.55, len * 0.5), yaw)
+			i += 4
+	# Chimney stacks with clay pots.
+	for ch in rec.get("chimneys", []):
+		var p: Vector3 = ch
+		props.add(p + Vector3(0, 0.6, 0), Vector3(0.9, 1.4, 2.2), Color(0.4, 0.3, 0.25), 0.0)
+		props.add(p + Vector3(0, 1.45, 0.5), Vector3(0.25, 0.4, 0.25), Color(0.55, 0.3, 0.2), 0.0)
+		props.add(p + Vector3(0, 1.45, -0.5), Vector3(0.25, 0.4, 0.25), Color(0.55, 0.3, 0.2), 0.0)
+	if not props.xforms.is_empty():
+		_add_multimesh(rec, origin, _meshes.box, props.xforms, props.colors, 260.0, true)
+	# Parking spots.
+	if d.has("parking"):
+		var pk: Array = d.parking
+		var i := 0
+		while i + 2 < pk.size():
+			var p := origin + Vector3(pk[i] * 0.1, 0.3, pk[i + 1] * 0.1)
+			rec.spots.append({"id": "%d_%d_%d" % [key.x, key.y, i], "pos": p, "yaw": float(pk[i + 2]) * 0.01})
+			i += 3
+
+
+class _PropBatch:
+	var xforms: Array = []
+	var colors: Array = []
+
+	func add(center: Vector3, size: Vector3, col: Color, yaw: float) -> void:
+		xforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(size), center))
+		colors.append(col)
+
+
+func _add_multimesh(rec: Dictionary, origin: Vector3, mesh: Mesh, xforms: Array, colors: Array, range_end: float, shadows := false) -> void:
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = not colors.is_empty()
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		if mm.use_colors:
+			mm.set_instance_color(i, colors[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.position = origin
+	mmi.visibility_range_end = range_end
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	(rec.extras as Array).append(mmi)
+
+
+func _add_concave(rec: Dictionary, faces: PackedVector3Array) -> void:
+	if faces.is_empty():
+		return
+	var shape := PhysicsServer3D.concave_polygon_shape_create()
+	PhysicsServer3D.shape_set_data(shape, {"faces": faces, "backface_collision": true})
+	PhysicsServer3D.body_add_shape(rec.body, shape)
+	rec.shapes.append(shape)
+
+
+func _add_box_shape(rec: Dictionary, world_center: Vector3, half: Vector3, yaw: float) -> void:
+	var shape := PhysicsServer3D.box_shape_create()
+	PhysicsServer3D.shape_set_data(shape, half)
+	var origin: Vector3 = PhysicsServer3D.body_get_state(rec.body, PhysicsServer3D.BODY_STATE_TRANSFORM).origin
+	PhysicsServer3D.body_add_shape(rec.body, shape, Transform3D(Basis(Vector3.UP, yaw), world_center - origin))
+	rec.shapes.append(shape)
+
+
+# =============================================================================
+# Finding safe places to stand (spawns, respawns, getting out of the river)
+# =============================================================================
+## Nearest point to `p` with solid ground and nothing in the way. Loads tiles there first.
+func find_open_spot(p: Vector3, clearance := 0.8, max_radius := 60.0) -> Vector3:
+	load_around(p)
+	var space := get_world_3d().direct_space_state
+	var sphere := SphereShape3D.new()
+	sphere.radius = clearance
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = sphere
+	q.collision_mask = 1 | 2
+	var r := 0.0
+	while r <= max_radius:
+		var steps := maxi(1, int(r * 0.8))
+		for k in steps:
+			var ang := TAU * k / steps
+			var c := p + Vector3(cos(ang), 0, sin(ang)) * r
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(c.x, 30.0, c.z), Vector3(c.x, -3.0, c.z), 1)
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty() or hit.position.y > 0.3 or hit.position.y < -0.3:
+				continue
+			q.transform = Transform3D(Basis(), Vector3(c.x, clearance + 0.15, c.z))
+			if space.intersect_shape(q, 1).is_empty():
+				return Vector3(c.x, 0.05, c.z)
+		r += 1.5
+	return p
+
+
+# =============================================================================
+# Traffic signals and the street-light pool
+# =============================================================================
+func _update_signals(delta: float) -> void:
+	_signal_time = fmod(_signal_time + delta, 42.0)
+	var ns := "g" if _signal_time < 18.0 else ("a" if _signal_time < 21.0 else "r")
+	var ew := "r" if _signal_time < 21.0 else ("g" if _signal_time < 39.0 else "a")
+	signal_phase = "ns" if ns == "g" else ("ew" if ew == "g" else "amber")
+	for axis in ["ns", "ew"]:
+		var state: String = ns if axis == "ns" else ew
+		for l in ["r", "a", "g"]:
+			var m: StandardMaterial3D = tl_materials["%s_%s" % [axis, l]]
+			m.emission_energy_multiplier = 3.0 if l == state else 0.04
+
+
+func _make_light_pool() -> void:
+	for k in 8:
+		var l := OmniLight3D.new()
+		l.omni_range = 18.0
+		l.light_energy = 0.0
+		l.light_color = Color(1.0, 0.78, 0.5)
+		l.shadow_enabled = false
+		l.omni_attenuation = 1.3
+		add_child(l)
+		_light_pool.append(l)
+
+
+func _update_light_pool(night: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or night <= 0.01:
+		for l in _light_pool:
+			(l as OmniLight3D).visible = false
+		return
+	var cp := cam.global_position
+	var forward := -cam.global_basis.z
+	var best: Array = []
+	for lp in lamp_positions:
+		var d := cp.distance_squared_to(lp)
+		if d > 4900.0:
+			continue
+		if (lp - cp).dot(forward) < -8.0:
+			d *= 3.0
+		best.append([d, lp])
+	best.sort_custom(func(x, y): return x[0] < y[0])
+	for k in _light_pool.size():
+		var l: OmniLight3D = _light_pool[k]
+		if k < best.size():
+			l.visible = true
+			l.global_position = best[k][1] - Vector3(0, 0.5, 0)
+			l.light_energy = night * 2.4
+		else:
+			l.visible = false

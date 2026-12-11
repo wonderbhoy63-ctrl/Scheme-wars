@@ -13,6 +13,13 @@ var touch = null
 var camera_rig = null
 var weather = null
 var day_night = null
+var audio = null
+
+## True while a cutscene is playing (player input is ignored).
+var in_cutscene := false
+
+## True while the player is using a gamepad; the touch buttons hide themselves.
+var using_gamepad := false
 
 # --- State -------------------------------------------------------------------
 var cash: int = 250
@@ -45,6 +52,55 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input_map()
 	load_settings()
+	Input.joy_connection_changed.connect(_on_joy_changed)
+	if not Input.get_connected_joypads().is_empty():
+		using_gamepad = true
+
+
+func _on_joy_changed(device: int, connected: bool) -> void:
+	var pad_name := Input.get_joy_name(device)
+	if connected:
+		Events.notify.emit("Controller connected: %s" % pad_name)
+		set_gamepad_mode(true)
+	else:
+		Events.notify.emit("Controller disconnected")
+		set_gamepad_mode(false)
+
+
+func set_gamepad_mode(on: bool) -> void:
+	if on == using_gamepad:
+		return
+	using_gamepad = on
+	if touch:
+		touch.queue_redraw()
+
+
+const _SWEARS := {"fuckin'": "flippin'", "fucking": "flipping", "fuck": "flip", "shite": "sh—", "shit": "sh—",
+	"bastard": "b—", "bawbag": "bawheid", "arse": "erse", "pish": "pish", "wanker": "w—", "dick": "d—"}
+
+## Dialogue filter for the "Reduced violence & swearing" setting.
+func clean_text(t: String) -> String:
+	if not settings.reduced_violence:
+		return t
+	for w in _SWEARS.keys():
+		t = t.replacen(w, _SWEARS[w])
+	return t
+
+
+## Controller vibration (does nothing without a pad that supports it).
+func rumble(weak: float, strong: float, seconds: float) -> void:
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, weak, strong, seconds)
+
+
+func _input(event: InputEvent) -> void:
+	# Switch between touch and controller layouts on whichever was used last.
+	if event is InputEventJoypadButton and event.pressed:
+		set_gamepad_mode(true)
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
+		set_gamepad_mode(true)
+	elif event is InputEventScreenTouch and event.pressed:
+		set_gamepad_mode(false)
 
 
 func _process(delta: float) -> void:
@@ -155,6 +211,7 @@ func _setup_input_map() -> void:
 		"cover": JOY_BUTTON_X,
 		"phone": JOY_BUTTON_BACK,
 	}
+	# Driving uses the triggers (RT gas, LT brake/reverse). D-pad down is a second horn.
 	var pad_axes := {
 		"move_forward": [JOY_AXIS_LEFT_Y, -1.0],
 		"move_back": [JOY_AXIS_LEFT_Y, 1.0],
@@ -178,6 +235,15 @@ func _setup_input_map() -> void:
 		var jb := InputEventJoypadButton.new()
 		jb.button_index = pad_buttons[action]
 		InputMap.action_add_event(action, jb)
+	# Pads with digital triggers, or players who prefer buttons: A = gas, X = brake
+	# when driving (A is jump and X is cover on foot; the contexts never overlap).
+	for pair in [["accelerate", JOY_BUTTON_A], ["brake", JOY_BUTTON_X]]:
+		var alt := InputEventJoypadButton.new()
+		alt.button_index = pair[1]
+		InputMap.action_add_event(pair[0], alt)
+	var dpad := InputEventJoypadButton.new()
+	dpad.button_index = JOY_BUTTON_DPAD_DOWN
+	InputMap.action_add_event("horn", dpad)
 	for action in pad_axes.keys():
 		var jm := InputEventJoypadMotion.new()
 		jm.axis = pad_axes[action][0]

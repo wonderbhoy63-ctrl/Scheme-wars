@@ -31,6 +31,55 @@ static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> 
 	return mi
 
 
+## A box whose top face is smaller than its bottom (and can slide forward/back):
+## gives cars a raked windscreen and rounded-looking shoulders.
+static func _taper(parent: Node3D, bottom: Vector2, top: Vector2, height: float, top_shift_z: float, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var bx := bottom.x * 0.5
+	var bz := bottom.y * 0.5
+	var tx := top.x * 0.5
+	var tz := top.y * 0.5
+	var y0 := -height * 0.5
+	var y1 := height * 0.5
+	var v := [
+		Vector3(-bx, y0, -bz), Vector3(bx, y0, -bz), Vector3(bx, y0, bz), Vector3(-bx, y0, bz),
+		Vector3(-tx, y1, -tz + top_shift_z), Vector3(tx, y1, -tz + top_shift_z), Vector3(tx, y1, tz + top_shift_z), Vector3(-tx, y1, tz + top_shift_z),
+	]
+	var faces := [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7], [3, 2, 1, 0]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for f in faces:
+		var a: Vector3 = v[f[0]]
+		var b: Vector3 = v[f[1]]
+		var c: Vector3 = v[f[2]]
+		var d: Vector3 = v[f[3]]
+		# Outward normal: from the box centre through the face centre.
+		var centre := (a + b + c + d) * 0.25
+		var n := (b - a).cross(c - a).normalized()
+		if n.dot(centre) < 0.0:
+			n = -n
+		# Godot treats clockwise (seen from outside) as the front face, which means
+		# the triangle's cross product points inward.
+		var tris := [[a, b, c], [a, c, d]]
+		for tri in tris:
+			var t0: Vector3 = tri[0]
+			var t1: Vector3 = tri[1]
+			var t2: Vector3 = tri[2]
+			if (t1 - t0).cross(t2 - t0).dot(n) > 0.0:
+				var tmp := t1
+				t1 = t2
+				t2 = tmp
+			for q in [t0, t1, t2]:
+				st.set_normal(n)
+				st.add_vertex(q)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.position = pos
+	mi.visibility_range_end = VIS_RANGE
+	parent.add_child(mi)
+	return mi
+
+
 static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Model"
@@ -42,7 +91,10 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 	var h := size.y
 	var l := size.z
 	var wr: float = def.wheel_r
-	var paint := _m(color, 0.35, 0.3)
+	var paint := _m(color, 0.3, 0.32)
+	paint.clearcoat_enabled = true
+	paint.clearcoat = 0.8
+	paint.clearcoat_roughness = 0.1
 	var glass := _m(Color(0.07, 0.09, 0.11), 0.2, 0.08)
 	var trim := _m(Color(0.08, 0.08, 0.08), 0.0, 0.7)
 	var head := _m(Color(1.0, 0.97, 0.85), 0.0, 0.3, 2.0)
@@ -90,16 +142,33 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 			_lights(body, w, clearance + 0.45, l, head, tail)
 			wheels.append_array(_four_wheels(root, w, l, wr))
 		_:
-			# Cars: lower body, glass cabin, roof.
+			# Cars: shaped lower body, raked glass cabin, roof, detailing.
 			var lower_h := h * 0.42
 			var cab_frac: float = def.cabin
 			var cab_h := h - lower_h - clearance
-			_box(body, Vector3(w, lower_h, l), Vector3(0, clearance + lower_h * 0.5, 0), paint)
+			_taper(body, Vector2(w, l), Vector2(w * 0.96, l * 0.97), lower_h, 0.0, Vector3(0, clearance + lower_h * 0.5, 0), paint)
 			var cab_z := l * 0.06 if type_id != "cab" else l * 0.02
-			_box(body, Vector3(w * 0.88, cab_h * 0.82, l * cab_frac), Vector3(0, clearance + lower_h + cab_h * 0.41, cab_z), glass)
-			_box(body, Vector3(w * 0.9, 0.08, l * cab_frac * 0.92), Vector3(0, clearance + lower_h + cab_h * 0.84, cab_z), paint)
-			_box(body, Vector3(w + 0.02, 0.12, l + 0.02), Vector3(0, clearance + 0.12, 0), trim)  # bumpers/skirt
-			_lights(body, w, clearance + lower_h * 0.7, l, head, tail)
+			var cab_l := l * cab_frac
+			var rake := 0.62 if type_id != "cab" else 0.85
+			_taper(body, Vector2(w * 0.9, cab_l), Vector2(w * 0.78, cab_l * rake), cab_h * 0.86, cab_l * (1.0 - rake) * 0.15, Vector3(0, clearance + lower_h + cab_h * 0.43, cab_z), glass)
+			_taper(body, Vector2(w * 0.8, cab_l * rake + 0.05), Vector2(w * 0.76, cab_l * rake * 0.95), 0.08, 0.0, Vector3(0, clearance + lower_h + cab_h * 0.88, cab_z + cab_l * (1.0 - rake) * 0.15), paint)
+			# Pillars between the windows.
+			for side in [-1.0, 1.0]:
+				_box(body, Vector3(0.05, cab_h * 0.8, 0.12), Vector3(side * w * 0.42, clearance + lower_h + cab_h * 0.42, cab_z), paint)
+			_box(body, Vector3(w + 0.02, 0.12, l + 0.04), Vector3(0, clearance + 0.1, 0), trim)        # skirt and bumpers
+			_box(body, Vector3(w * 0.55, lower_h * 0.35, 0.04), Vector3(0, clearance + lower_h * 0.45, -l * 0.5 - 0.01), trim)  # grille
+			# Number plates: white at the front, yellow at the back.
+			_box(body, Vector3(0.52, 0.11, 0.02), Vector3(0, clearance + 0.25, -l * 0.5 - 0.03), _m(Color(0.95, 0.95, 0.95), 0, 0.4))
+			_box(body, Vector3(0.52, 0.11, 0.02), Vector3(0, clearance + lower_h * 0.45, l * 0.5 + 0.02), _m(Color(0.98, 0.82, 0.1), 0, 0.4))
+			# Door seams and handles.
+			for side in [-1.0, 1.0]:
+				_box(body, Vector3(0.01, lower_h * 0.75, 0.02), Vector3(side * (w * 0.5 + 0.003), clearance + lower_h * 0.55, cab_z - 0.1), trim)
+				_box(body, Vector3(0.02, 0.04, 0.16), Vector3(side * (w * 0.5 + 0.01), clearance + lower_h * 0.8, cab_z + 0.2), trim)
+				# Wing mirrors.
+				_box(body, Vector3(0.16, 0.1, 0.12), Vector3(side * (w * 0.5 + 0.08), clearance + lower_h + 0.08, cab_z - cab_l * 0.42), paint)
+				# Wheel arches.
+				for z in [-l * 0.32, l * 0.32]:
+					_box(body, Vector3(0.04, wr * 0.35, wr * 2.3), Vector3(side * (w * 0.5 + 0.005), clearance + wr * 0.55, z), trim)
 			if type_id == "cab":
 				_box(body, Vector3(0.55, 0.16, 0.22), Vector3(0, clearance + lower_h + cab_h * 0.95, cab_z - 0.4), _m(Color(1.0, 0.65, 0.1), 0, 0.5, 2.5))
 			if type_id == "police":
