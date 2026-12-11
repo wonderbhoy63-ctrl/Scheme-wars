@@ -15,7 +15,7 @@ const DEEK := {"jacket": Color(0.3, 0.32, 0.3), "trousers": Color(0.1, 0.1, 0.12
 const TAM := {"jacket": Color(0.08, 0.08, 0.1), "trousers": Color(0.08, 0.08, 0.1), "hair_style": "bald", "beard": false, "build": 1.18, "skin": Color(0.95, 0.72, 0.62)}
 const THOMAS := {"jacket": Color(0.7, 0.6, 0.45), "trousers": Color(0.45, 0.42, 0.38), "hair": Color(0.85, 0.85, 0.85), "glasses": true, "beard": false, "build": 0.95}
 const KERR := {"jacket": Color(0.72, 0.62, 0.45), "coat": Color(0.72, 0.62, 0.45), "trousers": Color(0.2, 0.2, 0.25), "hair": Color(0.3, 0.25, 0.2), "beard": false}
-const AMY := {"female": true, "hair_style": "long", "hair": Color(0.03, 0.03, 0.04), "jacket": Color(0.05, 0.05, 0.06), "trousers": Color(0.5, 0.06, 0.1), "shoes": Color(0.02, 0.02, 0.02), "skin": Color(0.96, 0.86, 0.8), "beard": false}
+const AMY := {"female": true, "hair_style": "fringe", "hair": Color(0.03, 0.03, 0.04), "jacket": Color(0.05, 0.05, 0.06), "trousers": Color(0.5, 0.06, 0.1), "shoes": Color(0.02, 0.02, 0.02), "skin": Color(0.96, 0.86, 0.8), "beard": false}
 const NED := {"jacket": Color(0.6, 0.6, 0.62), "trousers": Color(0.55, 0.55, 0.58), "hat": "cap", "hat_col": Color(0.05, 0.05, 0.05), "beard": false, "build": 0.9}
 const BOUNCER := {"jacket": Color(0.02, 0.02, 0.02), "trousers": Color(0.02, 0.02, 0.02), "hair_style": "bald", "build": 1.2}
 
@@ -170,6 +170,8 @@ const MISSIONS := {
 		"steps": [
 			{"title": "CHAPTER 5\nGAUN YERSEL'"},
 			{"say": [["MAW", "Sit doon. We're havin' a nice tea, like a normal family."], ["", "A knock at the door. DS Kerr an' two uniforms."], ["DS KERR", "Found somethin' in Shannon's locker. Terrible. Teenagers, eh?"], ["MICK", "She's never touched anythin' stronger than a Girder in her life."]]},
+			{"say": [["SHANNON (TEXT)", "kerrs driver has his phone. hes at partick. gettin the subway in"], ["MICK", "Right. Maw, keep ma tea warm."], ["MAW", "Ye've no' even started it!"]]},
+			{"teleport": "near:riverside_museum:120:40"},
 			{"car": "motor", "type": "saloon", "at": "road:near:mick:10:0"},
 			{"car": "kerr_car", "type": "saloon", "at": "road:near:mick:-14:4"},
 			{"enter": "motor", "obj": "Get in the motor. Kerr's driver's got the phone!"},
@@ -202,7 +204,7 @@ const MISSIONS := {
 			{"say": [["DS KERR", "Michael! Son! We can share it!"], ["MICK", "Naw, Alan. You can share a cell."]]},
 			{"car": "motor", "type": "saloon", "at": "road:near:mick:-8:6"},
 			{"enter": "motor", "obj": "Kerr's runnin'. Get a motor"},
-			{"chase": "kerr_car", "to": "riverside_museum", "speed": 20.0, "obj": "Stop Kerr (ram him!)", "lost_line": "Kerr got away. He'll be in Marbella by Tuesday."},
+			{"chase": "kerr_car", "to": "dalmuir", "speed": 19.0, "obj": "Stop Kerr afore he hits the Erskine Bridge (ram him!)", "lost_line": "Kerr got away. He'll be in Marbella by Tuesday."},
 			{"say": [["DS KERR", "Awright! Awright. I'll come quietly."], ["MICK", "Ye've never done anythin' quietly in yer life, Alan."]]},
 			{"ending": true},
 		],

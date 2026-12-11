@@ -5,8 +5,8 @@ extends Node
 ## traffic lights. Spawned out of sight, removed when far away.
 ## Drivers can be dragged out (carjacked) by Mick.
 
-const SPAWN_MIN := 110.0
-const SPAWN_MAX := 260.0
+const SPAWN_MIN := 70.0
+const SPAWN_MAX := 230.0
 const DESPAWN := 330.0
 const TYPES := {"hatchback": 0.34, "saloon": 0.25, "cab": 0.13, "van": 0.14, "motorbike": 0.08, "bus": 0.06}
 
@@ -20,7 +20,7 @@ func _ready() -> void:
 
 
 func target_count() -> int:
-	var n: int = [10, 18, 26][clampi(int(Game.settings.graphics), 0, 2)]
+	var n: int = [12, 22, 32][clampi(int(Game.settings.graphics), 0, 2)]
 	if Game.night_factor() > 0.6:
 		n = int(n * 0.6)
 	return n
@@ -61,20 +61,23 @@ func _on_screen(p: Vector3) -> bool:
 
 
 func _spawn_one(pp: Vector3) -> void:
-	for attempt in 4:
-		var ang := _rng.randf() * TAU
-		var r := _rng.randf_range(SPAWN_MIN, SPAWN_MAX)
-		var q := Vector2(pp.x + cos(ang) * r, pp.z + sin(ang) * r)
-		var hit := RoadNet.nearest(q, 50.0)
-		if hit.is_empty():
-			continue
-		var e: int = hit[0]
+	# Pick from the streets round Mick, favouring main roads (that's where
+	# the traffic is), at a random point along them.
+	var near := RoadNet.edges_near(Vector2(pp.x, pp.z), SPAWN_MAX)
+	if near.is_empty():
+		return
+	for attempt in 8:
+		var e: int = near[_rng.randi() % near.size()]
 		if RoadNet.e_cls[e] >= 6 or RoadNet.length(e) < 20.0:
 			continue
+		# Side streets get skipped more often than main roads.
+		if _rng.randf() < float(RoadNet.e_cls[e]) * 0.14:
+			continue
+		var s: float = _rng.randf_range(5.0, RoadNet.length(e) - 5.0)
 		var dir := 1 if _rng.randf() < 0.5 else -1
-		var s: float = hit[1]
 		var lp := RoadNet.lane_point(e, s, dir)
-		if lp.distance_to(pp) < SPAWN_MIN * 0.8 or (_on_screen(lp) and lp.distance_to(pp) < 200.0):
+		var dl := lp.distance_to(pp)
+		if dl < SPAWN_MIN or dl > SPAWN_MAX or (_on_screen(lp) and dl < 160.0):
 			continue
 		if _occupied(lp):
 			continue

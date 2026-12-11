@@ -232,7 +232,7 @@ func _pavement_walk(dt: float) -> Vector3:
 	var len := RoadNet.length(ped_edge)
 	if ped_s < 0.0 or ped_s > len:
 		var node := RoadNet.end_node(ped_edge, ped_dir)
-		var nxt := RoadNet.next_edge(node, ped_edge, Vector2.INF, _rng)
+		var nxt := RoadNet.next_edge(node, ped_edge, Vector2.INF, _rng, true)
 		if nxt.is_empty():
 			ped_dir = -ped_dir
 			ped_s = clampf(ped_s, 0.0, len)

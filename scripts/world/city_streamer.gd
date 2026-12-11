@@ -870,7 +870,7 @@ const SHOP_COLS := [Color(0.12, 0.2, 0.14), Color(0.05, 0.25, 0.5), Color(0.6, 0
 const CHAINS := {12: [["JB Sports", Color(0.05, 0.05, 0.05)], ["Sporty Indirect", Color(0.1, 0.15, 0.5)], ["Primate", Color(0.1, 0.55, 0.8)]],
 	4: [["Greggors", Color(0.1, 0.25, 0.6)]], 5: [["Asdeh", Color(0.35, 0.6, 0.15)]], 17: [["PurGym", Color(0.1, 0.1, 0.12)]]}
 var _shop_mat: StandardMaterial3D
-var _glass_mat: StandardMaterial3D
+var _glass_mat: ShaderMaterial
 var _box := BoxMesh.new()
 
 
@@ -881,14 +881,8 @@ func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 		_shop_mat = StandardMaterial3D.new()
 		_shop_mat.vertex_color_use_as_albedo = true
 		_shop_mat.roughness = 0.5
-		_glass_mat = StandardMaterial3D.new()
-		_glass_mat.vertex_color_use_as_albedo = true
-		_glass_mat.albedo_color = Color(0.25, 0.22, 0.18)
-		_glass_mat.emission_enabled = true
-		_glass_mat.emission = Color(1.0, 0.78, 0.5)
-		_glass_mat.emission_energy_multiplier = 0.9
-		_glass_mat.roughness = 0.1
-		_glass_mat.metallic = 0.4
+		_glass_mat = ShaderMaterial.new()
+		_glass_mat.shader = load("res://shaders/shopfront.gdshader")
 	var boards: Array = []
 	var bcols: Array = []
 	var glass: Array = []
@@ -916,7 +910,7 @@ func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 		boards.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(w, 0.85, 0.18)), c))
 		bcols.append(col)
 		glass.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(w - 0.4, 2.2, 0.08)), Vector3(x, 1.55, z) + out * 0.06))
-		gcols.append(Color(0.6 + 0.4 * col.r, 0.6 + 0.3 * col.g, 0.55 + 0.3 * col.b))
+		gcols.append(col)
 		var lbl := Label3D.new()
 		lbl.text = nm
 		lbl.font_size = 64
@@ -1094,7 +1088,7 @@ func _make_light_pool() -> void:
 
 func _update_light_pool(night: float) -> void:
 	if _glass_mat:
-		_glass_mat.emission_energy_multiplier = lerpf(0.3, 1.1, night)
+		_glass_mat.set_shader_parameter("night", night)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or night <= 0.01:
 		for l in _light_pool:

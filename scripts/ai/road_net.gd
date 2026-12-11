@@ -119,7 +119,9 @@ static func pavement_point(e: int, s: float, side: int) -> Vector3:
 	var p: Vector2 = smp[0]
 	var t: Vector2 = smp[1]
 	var left := Vector2(t.y, -t.x)
-	var q := p + left * (e_hw[e] + 1.4) * float(side)
+	# Footpaths: walk on the path itself, a wee bit to one side.
+	var off := 0.6 if e_cls[e] > 6 else e_hw[e] + 1.4
+	var q := p + left * off * float(side)
 	return Vector3(q.x, 0.0, q.y)
 
 
@@ -168,14 +170,16 @@ static func end_node(e: int, dir: int) -> int:
 ## Choose the next edge at a node. target = Vector2.INF for a random turn,
 ## otherwise the edge leading closest to target (greedy pursuit).
 ## Returns [edge, dir] or [] (dead end: caller turns round).
-static func next_edge(node: int, from_edge: int, target: Vector2, rng: RandomNumberGenerator) -> Array:
+static func next_edge(node: int, from_edge: int, target: Vector2, rng: RandomNumberGenerator, on_foot := false) -> Array:
 	var options: Array = adj[node]
 	var best: Array = []
 	var best_score := INF
 	for e in options:
 		if e == from_edge and options.size() > 1:
 			continue
-		if e_cls[e] > 6:
+		if e_cls[e] > 6 and not on_foot:
+			continue
+		if on_foot and e_cls[e] <= 1:
 			continue
 		var dir := 1 if e_a[e] == node else -1
 		var far: Vector2 = nodes[e_b[e]] if dir > 0 else nodes[e_a[e]]

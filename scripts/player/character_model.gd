@@ -135,8 +135,15 @@ func _build() -> void:
 	var female: bool = look.get("female", false)
 	var build: float = look.get("build", 1.0)
 	var m_skin := _mat("skin", skin)
+	m_skin.roughness = 0.6
+	m_skin.rim_enabled = true
+	m_skin.rim = 0.35
+	m_skin.rim_tint = 0.6
 	var m_jacket := _mat("jacket", jacket)
 	m_jacket.roughness = 0.7
+	m_jacket.rim_enabled = true
+	m_jacket.rim = 0.25
+	m_jacket.rim_tint = 0.4
 	var m_trousers := _mat("trousers", trousers)
 	var m_shoes := _mat("shoes", shoes)
 	var m_hair := _mat("hair", hair)
@@ -146,9 +153,22 @@ func _build() -> void:
 	_torso.position = Vector3(0, 0.95, 0)
 	add_child(_torso)
 	# Torso: padded jacket, wider at the shoulders, zip and hem.
-	_cap(_torso, 0.2, 0.62, Vector3(0, 0.33, 0), m_jacket, Vector3(1.15 * sw, 1.0, 0.68 * build))
-	_sph(_torso, 0.17, Vector3(-0.17 * sw, 0.56, 0), m_jacket, Vector3(1.0, 0.75, 0.85) * build)
-	_sph(_torso, 0.17, Vector3(0.17 * sw, 0.56, 0), m_jacket, Vector3(1.0, 0.75, 0.85) * build)
+	_cap(_torso, 0.2, 0.62, Vector3(0, 0.33, 0), m_jacket, Vector3(1.08 * sw, 1.0, 0.62 * build))
+	_sph(_torso, 0.14, Vector3(-0.155 * sw, 0.56, 0), m_jacket, Vector3(1.0, 0.62, 0.8) * build)
+	_sph(_torso, 0.14, Vector3(0.155 * sw, 0.56, 0), m_jacket, Vector3(1.0, 0.62, 0.8) * build)
+	if female:
+		_sph(_torso, 0.09, Vector3(-0.075, 0.43, -0.09 * build), m_jacket, Vector3(1.0, 0.85, 0.8))
+		_sph(_torso, 0.09, Vector3(0.075, 0.43, -0.09 * build), m_jacket, Vector3(1.0, 0.85, 0.8))
+		_sph(_torso, 0.2, Vector3(0, 0.0, 0), m_trousers, Vector3(1.12, 0.55, 0.78) * build)
+	# Collar and pockets.
+	var collar := TorusMesh.new()
+	collar.inner_radius = 0.06
+	collar.outer_radius = 0.1
+	collar.rings = 10
+	collar.ring_segments = 6
+	_mesh(_torso, collar, Vector3(0, 0.66, 0.0), m_jacket, Vector3(1.0, 0.7, 1.0))
+	for px in [-0.11, 0.11]:
+		_part(_torso, Vector3(0.1, 0.012, 0.02), Vector3(px, 0.18, -0.122 * build), m_dark)
 	_part(_torso, Vector3(0.015, 0.5, 0.02), Vector3(0, 0.3, -0.142 * build), m_dark)
 	_cap(_torso, 0.2, 0.2, Vector3(0, 0.05, 0), m_trousers, Vector3(1.08 * build, 0.5, 0.7 * build))
 	_cap(_torso, 0.06, 0.12, Vector3(0, 0.7, 0), m_skin)
@@ -225,10 +245,12 @@ func _build() -> void:
 	_scarf.visible = team != "" and look.has("scarf")
 	# Head.
 	_head = Node3D.new()
-	_head.position = Vector3(0, 0.87, 0)
+	_head.position = Vector3(0, 0.86, 0)
+	_head.scale = Vector3.ONE * 0.98
 	_torso.add_child(_head)
 	var head := _head
-	_sph(head, 0.125, Vector3.ZERO, m_skin, Vector3(0.92, 1.08, 1.0))
+	_sph(head, 0.125, Vector3.ZERO, m_skin, Vector3(0.9, 1.1, 1.0))
+	_sph(head, 0.08, Vector3(0, -0.07, -0.03), m_skin, Vector3(1.05, 0.8, 1.0))   # jaw
 	var style: String = look.get("hair_style", "short")
 	match style:
 		"short":
@@ -239,6 +261,13 @@ func _build() -> void:
 		"bun":
 			_sph(head, 0.128, Vector3(0, 0.035, 0.012), m_hair, Vector3(0.95, 0.85, 1.0))
 			_sph(head, 0.06, Vector3(0, 0.12, 0.08), m_hair)
+		"pony":
+			_sph(head, 0.13, Vector3(0, 0.03, 0.015), m_hair, Vector3(0.98, 0.9, 1.02))
+			_cap(head, 0.045, 0.26, Vector3(0, -0.03, 0.15), m_hair).rotation.x = -0.35
+		"fringe":
+			_sph(head, 0.13, Vector3(0, 0.03, 0.015), m_hair, Vector3(0.98, 0.9, 1.02))
+			_part(head, Vector3(0.2, 0.06, 0.03), Vector3(0, 0.07, -0.11), m_hair)
+			_cap(head, 0.1, 0.3, Vector3(0, -0.1, 0.05), m_hair, Vector3(1.15, 1.0, 0.6))
 		"mohawk":
 			_part(head, Vector3(0.03, 0.09, 0.22), Vector3(0, 0.13, 0.01), m_hair)
 		"bald":
@@ -248,11 +277,14 @@ func _build() -> void:
 	_sph(head, 0.025, Vector3(0, -0.01, -0.125), m_skin, Vector3(0.8, 1.2, 1.0))
 	if look.get("beard", true) and not female:
 		var m_beard := _mat("beard", beard)
-		_sph(head, 0.115, Vector3(0, -0.06, -0.025), m_beard, Vector3(0.95, 0.7, 0.95))
-		_part(head, Vector3(0.1, 0.022, 0.03), Vector3(0, -0.04, -0.118), m_beard)
+		_sph(head, 0.112, Vector3(0, -0.078, -0.022), m_beard, Vector3(0.95, 0.58, 0.95))
+		_part(head, Vector3(0.09, 0.018, 0.03), Vector3(0, -0.038, -0.116), m_beard)
 	var m_eye := _mat("eye", Color(0.08, 0.08, 0.08))
-	_sph(head, 0.016, Vector3(-0.045, 0.025, -0.112), m_eye)
-	_sph(head, 0.016, Vector3(0.045, 0.025, -0.112), m_eye)
+	var m_white := _mat("eyewhite", Color(0.92, 0.9, 0.86))
+	for ex in [-0.043, 0.043]:
+		_sph(head, 0.02, Vector3(ex, 0.022, -0.106), m_white, Vector3(1.2, 0.8, 0.6))
+		_sph(head, 0.011, Vector3(ex, 0.022, -0.117), m_eye)
+	_part(head, Vector3(0.045, 0.008, 0.01), Vector3(0, -0.055, -0.118), _mat("mouth", skin.darkened(0.45)))
 	_part(head, Vector3(0.05, 0.012, 0.02), Vector3(-0.045, 0.05, -0.116), m_hair)
 	_part(head, Vector3(0.05, 0.012, 0.02), Vector3(0.045, 0.05, -0.116), m_hair)
 	if female:
@@ -309,7 +341,7 @@ func _build() -> void:
 	# Arms.
 	for side in [-1, 1]:
 		var arm := Node3D.new()
-		arm.position = Vector3(0.27 * side * sw, 0.58, 0)
+		arm.position = Vector3(0.25 * side * sw, 0.58, 0)
 		_torso.add_child(arm)
 		_cap(arm, 0.068 * build, 0.34, Vector3(0, -0.15, 0), m_jacket)
 		var fore := Node3D.new()
@@ -526,7 +558,13 @@ static func random_look(kind: String, rng: RandomNumberGenerator) -> Dictionary:
 		"beard": rng.randf() < 0.25,
 		"glasses": rng.randf() < 0.12,
 	}
-	l.hair_style = "long" if l.female and rng.randf() < 0.6 else (["short", "short", "bald", "bun"][rng.randi() % 4] if l.female == false else "bun")
+	if l.female:
+		l.hair_style = ["long", "long", "pony", "pony", "bun", "fringe"][rng.randi() % 6]
+	else:
+		l.hair_style = ["short", "short", "short", "bald", "fringe"][rng.randi() % 5]
+	# Puffer jackets, cagoules, the odd stripy trackie.
+	if rng.randf() < 0.15:
+		l.stripes = Color(0.95, 0.95, 0.95)
 	var jackets := [Color(0.1, 0.1, 0.12), Color(0.25, 0.3, 0.4), Color(0.45, 0.2, 0.15), Color(0.2, 0.35, 0.25), Color(0.55, 0.5, 0.42), Color(0.6, 0.15, 0.2), Color(0.15, 0.2, 0.45)]
 	l.jacket = jackets[rng.randi() % jackets.size()]
 	l.trousers = [Color(0.12, 0.13, 0.2), Color(0.15, 0.15, 0.16), Color(0.3, 0.28, 0.25), Color(0.2, 0.25, 0.4)][rng.randi() % 4]
@@ -534,8 +572,9 @@ static func random_look(kind: String, rng: RandomNumberGenerator) -> Dictionary:
 	match kind:
 		"ned":
 			l.female = rng.randf() < 0.2
-			l.hair_style = "short"
+			l.hair_style = "pony" if l.female else "short"
 			l.hat = ["cap", "hood", "cap", ""][rng.randi() % 4]
+			l.stripes = Color(0.95, 0.95, 0.95) if rng.randf() < 0.6 else null
 			l.hat_col = [Color(0.95, 0.95, 0.95), Color(0.1, 0.1, 0.1), Color(0.75, 0.7, 0.6)][rng.randi() % 3]
 			l.jacket = [Color(0.1, 0.1, 0.12), Color(0.55, 0.55, 0.58), Color(0.12, 0.15, 0.35), Color(0.75, 0.75, 0.78)][rng.randi() % 4]
 			l.trousers = [Color(0.1, 0.1, 0.12), Color(0.5, 0.5, 0.52), Color(0.12, 0.15, 0.35)][rng.randi() % 3]
@@ -546,7 +585,8 @@ static func random_look(kind: String, rng: RandomNumberGenerator) -> Dictionary:
 			l.trousers = Color(0.05, 0.05, 0.06)
 			l.shoes = Color(0.03, 0.03, 0.03)
 			l.hair = [Color(0.03, 0.03, 0.03), Color(0.35, 0.05, 0.35), Color(0.6, 0.05, 0.1)][rng.randi() % 3]
-			l.hair_style = "long" if rng.randf() < 0.6 else "mohawk"
+			l.hair_style = ["long", "fringe", "fringe", "mohawk"][rng.randi() % 4]
+			l.coat = Color(0.04, 0.04, 0.05) if rng.randf() < 0.5 else null
 			l.skin = Color(0.97, 0.92, 0.9)
 		"clovers":
 			l.scarf = "clovers"
@@ -575,6 +615,7 @@ static func random_look(kind: String, rng: RandomNumberGenerator) -> Dictionary:
 			l.shoes = Color(0.03, 0.03, 0.03)
 			l.female = rng.randf() < 0.3
 			l.hair_style = "bun" if l.female else "short"
+			l.stripes = null
 		"track_safe":
 			l.vest = "purple"
 		"stag":

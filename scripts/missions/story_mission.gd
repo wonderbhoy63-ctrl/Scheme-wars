@@ -204,8 +204,8 @@ func _step(st: Dictionary) -> void:
 		Game.time_of_day = float(st.time_of_day)
 	elif st.has("teleport"):
 		var tp: Vector3 = place(st.teleport)
-		Game.hud.fade(1.0, Color.BLACK)
-		await get_tree().create_timer(0.4).timeout
+		Game.hud.fade(0.6, Color.BLACK)
+		await get_tree().create_timer(0.65).timeout
 		if Game.player.vehicle:
 			Game.player.exit_vehicle()
 		Game.player.global_position = tp + Vector3(0, 0.3, 0)
@@ -546,6 +546,7 @@ func _fail(why: String) -> void:
 	_failed = true
 	_deadline = -1.0
 	_cleanup()
+	print("Mission failed: ", why)
 	Game.hud.notify("MISSION FAILED\n" + why, 5.0)
 	Events.mission_failed.emit(id)
 	Events.objective_changed.emit("")

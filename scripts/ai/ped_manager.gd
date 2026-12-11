@@ -24,6 +24,8 @@ var _fight_cd := 10.0
 ## Folk hanging about outside shops and pubs (door key -> Array of NPCs).
 var _loiter: Dictionary = {}
 var _loiter_cd := 1.0
+## Folk wandering open ground (quays, parks, squares) away from streets.
+var strollers: Array = []
 
 const SCHEMES := ["Dalmuir", "Clydebank", "Yoker", "Scotstoun", "Whiteinch", "Maryhill", "Possilpark", "Springburn", "Govan", "Ibrox", "Calton", "Bridgeton", "Parkhead", "Gorbals", "Dennistoun", "Firhill"]
 const POSH := ["West End", "Kelvingrove", "Finnieston", "Garnethill", "Merchant City", "Pollokshields", "Queen's Park"]
@@ -100,6 +102,7 @@ func _process(dt: float) -> void:
 	var want := target_count() - peds.size()
 	for k in mini(want, 3):
 		_spawn(pp)
+	_update_strollers(pp)
 	_encounter_cd -= 0.25
 	if _encounter_cd <= 0.0:
 		_try_encounter(pp)
@@ -119,21 +122,23 @@ func _process(dt: float) -> void:
 
 func _spawn(pp: Vector3) -> void:
 	var cam := get_viewport().get_camera_3d()
-	for attempt in 5:
-		var ang := _rng.randf() * TAU
-		var r := _rng.randf_range(SPAWN_MIN, SPAWN_MAX)
-		var q := Vector2(pp.x + cos(ang) * r, pp.z + sin(ang) * r)
-		var hit := RoadNet.nearest(q, 40.0)
-		if hit.is_empty():
-			continue
-		var e: int = hit[0]
+	# Pick a random street or path near Mick, then a random spot along it.
+	var near := RoadNet.edges_near(Vector2(pp.x, pp.z), SPAWN_MAX)
+	if near.is_empty():
+		return
+	for attempt in 6:
+		var e: int = near[_rng.randi() % near.size()]
 		if RoadNet.e_cls[e] <= 1:
 			continue   # nae walking on the motorway
+		var s := _rng.randf() * RoadNet.length(e)
 		var side := 1 if _rng.randf() < 0.5 else -1
-		var p := RoadNet.pavement_point(e, hit[1], side)
-		if cam and cam.is_position_in_frustum(p + Vector3(0, 1, 0)) and p.distance_to(pp) < 45.0:
+		var p := RoadNet.pavement_point(e, s, side)
+		var d := p.distance_to(pp)
+		if d < SPAWN_MIN or d > SPAWN_MAX:
 			continue
-		spawn_ped(_pick_kind(), p, e, hit[1], side)
+		if cam and cam.is_position_in_frustum(p + Vector3(0, 1, 0)) and d < 45.0:
+			continue
+		spawn_ped(_pick_kind(), p, e, s, side)
 		return
 
 
@@ -381,3 +386,94 @@ func _loiter_kinds(kid: int, h: float) -> Array:
 	if Football.is_match_day(Game.day) and kid == 0 and h > 11.0 and h < 22.0:
 		return ["clovers", "clovers", "clovers"] if r < 0.6 else ["sevco", "sevco"]
 	return []
+
+
+# --- Strollers -------------------------------------------------------------------
+## Dog walkers and wanderers on open ground: quaysides, parks, squares. They
+## pick a spot on dry land nearby, amble there, stop for a look, move on.
+func _update_strollers(pp: Vector3) -> void:
+	var cap: int = [4, 7, 10][clampi(int(Game.settings.graphics), 0, 2)]
+	if Game.time_of_day < 6.0 or Game.time_of_day > 23.0:
+		cap = cap / 2
+	for i in range(strollers.size() - 1, -1, -1):
+		var n = strollers[i]
+		if not is_instance_valid(n):
+			strollers.remove_at(i)
+			continue
+		if (n as Node3D).global_position.distance_to(pp) > 140.0:
+			n.queue_free()
+			strollers.remove_at(i)
+			continue
+		if n.state == "walk" and n.ped_edge < 0 and (n.walk_to == Vector3.INF or Vector2(n.global_position.x - n.walk_to.x, n.global_position.z - n.walk_to.z).length() < 0.5):
+			if _rng.randf() < 0.08:
+				var nxt := _land_spot(n.global_position, 6.0, 22.0)
+				if nxt != Vector3.INF:
+					n.walk_to = nxt
+	if strollers.size() >= cap:
+		return
+	var cam := get_viewport().get_camera_3d()
+	var p := _land_spot(pp, 25.0, 70.0)
+	if p == Vector3.INF:
+		return
+	if cam and cam.is_position_in_frustum(p + Vector3(0, 1, 0)) and p.distance_to(pp) < 40.0:
+		return
+	var kind: String = ["punter", "granny", "student", "punter", "worker"][_rng.randi() % 5]
+	var n := NPC.new()
+	n.setup_kind(kind, _rng)
+	n.managed = true
+	n.state = "walk"
+	n.walk_speed = 1.1
+	Game.main.add_child(n)
+	n.global_position = Vector3(p.x, 0.2, p.z)
+	n.walk_to = _land_spot(p, 6.0, 22.0)
+	if _rng.randf() < 0.45:
+		_add_dug(n)
+	strollers.append(n)
+
+
+## A random spot on dry, open ground between r0 and r1 from c (INF if none).
+func _land_spot(c: Vector3, r0: float, r1: float) -> Vector3:
+	var space: PhysicsDirectSpaceState3D = (Game.main as Node3D).get_world_3d().direct_space_state
+	for k in 4:
+		var ang := _rng.randf() * TAU
+		var r := _rng.randf_range(r0, r1)
+		var q := c + Vector3(cos(ang), 0, sin(ang)) * r
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(q.x, 30.0, q.z), Vector3(q.x, -3.0, q.z), 1)
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty() or absf(hit.position.y) > 0.3:
+			continue
+		return Vector3(q.x, 0.0, q.z)
+	return Vector3.INF
+
+
+## A wee dug on an invisible lead, trotting at its owner's side.
+func _add_dug(owner_: NPC) -> void:
+	var dug := Node3D.new()
+	dug.name = "Dug"
+	dug.position = Vector3(0.7, 0, -0.4)
+	owner_.model.add_child(dug)
+	var col: Color = [Color(0.12, 0.1, 0.08), Color(0.85, 0.82, 0.75), Color(0.6, 0.4, 0.2), Color(0.3, 0.3, 0.32)][_rng.randi() % 4]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.9
+	var size := _rng.randf_range(0.7, 1.3)   # Westie to Staffie
+	var parts := [
+		[Vector3(0.18, 0.16, 0.42), Vector3(0, 0.3, 0)],         # body
+		[Vector3(0.15, 0.15, 0.17), Vector3(0, 0.42, -0.26)],    # head
+		[Vector3(0.08, 0.07, 0.1), Vector3(0, 0.39, -0.38)],     # snout
+		[Vector3(0.05, 0.09, 0.03), Vector3(-0.05, 0.53, -0.24)],
+		[Vector3(0.05, 0.09, 0.03), Vector3(0.05, 0.53, -0.24)], # ears
+		[Vector3(0.04, 0.04, 0.16), Vector3(0, 0.4, 0.26)],      # tail
+	]
+	for lx in [-0.06, 0.06]:
+		for lz in [-0.15, 0.15]:
+			parts.append([Vector3(0.05, 0.22, 0.05), Vector3(lx, 0.11, lz)])
+	for pr in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = pr[0] * size
+		mi.mesh = bm
+		mi.material_override = m
+		mi.position = pr[1] * size
+		mi.visibility_range_end = 90.0
+		dug.add_child(mi)

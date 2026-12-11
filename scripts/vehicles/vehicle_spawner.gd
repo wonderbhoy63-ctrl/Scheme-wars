@@ -58,11 +58,21 @@ func _process(delta: float) -> void:
 			# It has been moved: it no longer belongs to the spot.
 			_spot_cars.erase(idx)
 	_special_spawns(pp)
-	if _spot_cars.size() >= MAX_PARKED:
+	var max_parked: int = [16, 30, 44][clampi(int(Game.settings.graphics), 0, 2)]
+	if _spot_cars.size() >= max_parked:
 		return
 	var cam := get_viewport().get_camera_3d()
+	# Nearest free spots first, so the streets round Mick fill up.
+	var cands: Array = []
 	for spot_v in city.parking_spots:
-		if _spot_cars.size() >= MAX_PARKED:
+		var dd: float = (spot_v.pos as Vector3).distance_squared_to(pp)
+		if dd < SPAWN_RADIUS * SPAWN_RADIUS and not _spot_cars.has(spot_v.id):
+			cands.append([dd, spot_v])
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	var added := 0
+	for cv in cands:
+		var spot_v = cv[1]
+		if _spot_cars.size() >= max_parked or added >= 6:
 			break
 		var spot: Dictionary = spot_v
 		var i: String = spot.id
@@ -77,6 +87,7 @@ func _process(delta: float) -> void:
 			continue
 		var v2 := spawn(_pick_type(), sp, spot.yaw)
 		v2.locked = _rng.randf() < 0.35
+		added += 1
 		_spot_cars[i] = v2
 		_spot_pos[i] = sp
 
