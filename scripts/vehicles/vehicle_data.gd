@@ -35,6 +35,22 @@ const TYPES := {
 		"accel": 4.0, "brake": 12.0, "turn": 1.3, "grip": 5.0, "coast": 2.5, "health": 300.0,
 		"wheel_r": 0.5, "cabin": 0.0, "colors": [Color(0.2, 0.5, 0.25)],
 	},
+	# --- Not road vehicles: "kind" picks the physics in Vehicle. ---
+	"boat": {
+		"name": "Clyde Rib", "kind": "boat", "size": Vector3(2.4, 1.5, 7.0), "max_speed": 26.0,
+		"accel": 6.0, "brake": 7.0, "turn": 1.5, "grip": 1.6, "coast": 2.5, "health": 120.0,
+		"wheel_r": 0.3, "cabin": 0.0, "colors": [Color(0.9, 0.9, 0.9), Color(0.85, 0.35, 0.05), Color(0.1, 0.2, 0.4)],
+	},
+	"train": {
+		"name": "Scot Trail Electric", "kind": "train", "size": Vector3(2.8, 3.8, 20.0), "max_speed": 33.0,
+		"accel": 1.4, "brake": 3.0, "turn": 0.0, "grip": 1.0, "coast": 0.15, "health": 2000.0,
+		"wheel_r": 0.45, "cabin": 0.0, "colors": [Color(0.05, 0.1, 0.3)],
+	},
+	"plane": {
+		"name": "Saltire Air Turboprop", "kind": "plane", "size": Vector3(3.0, 4.0, 22.0), "max_speed": 95.0,
+		"accel": 5.5, "brake": 6.0, "turn": 0.6, "grip": 4.0, "coast": 0.8, "health": 250.0,
+		"wheel_r": 0.5, "cabin": 0.0, "colors": [Color(0.95, 0.95, 0.97)],
+	},
 	"police": {
 		"name": "Caledon Police Interceptor", "size": Vector3(1.85, 1.5, 4.7), "max_speed": 55.0,
 		"accel": 12.0, "brake": 26.0, "turn": 2.2, "grip": 7.5, "coast": 1.8, "health": 150.0,

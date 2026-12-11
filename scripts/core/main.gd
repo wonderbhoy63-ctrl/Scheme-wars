@@ -137,4 +137,22 @@ func _clyde_built(hud: HUD) -> void:
 	hud.notify("+£50\nHe dropped his float")
 	await get_tree().create_timer(3.8).timeout
 	hud.say("MICK", "Right. The motor's there. Let's see whit the city's got.", 4.0)
-	Events.objective_changed.emit("Free roam: real Glasgow, Clydebank to Parkhead. The van chase arrives in the missions update.")
+	Events.objective_changed.emit("Free roam. Walk into the green marker for 'Haste Ye Back' (Amsterdam away day).")
+	offer_haste_ye_back()
+
+
+var _hyb_marker: MissionMarker = null
+var _hyb_blip := {}
+
+## Puts the start marker for "Haste Ye Back" a few steps from Mick.
+func offer_haste_ye_back() -> void:
+	if is_instance_valid(_hyb_marker):
+		return
+	var p: Vector3 = city.find_open_spot(Game.player.global_position + Vector3(6, 0, 6), 2.0, 40.0)
+	_hyb_marker = MissionMarker.make(self, p, "HASTE YE BACK")
+	_hyb_blip = {"pos": p, "color": Color(0.2, 0.9, 0.4), "label": "M"}
+	Game.hud.minimap.blips.append(_hyb_blip)
+	await _hyb_marker.entered
+	Game.hud.minimap.blips.erase(_hyb_blip)
+	_hyb_marker.queue_free()
+	HasteYeBack.start(self)

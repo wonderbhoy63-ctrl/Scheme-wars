@@ -44,6 +44,10 @@ Chapter titles are well-known Scottish sayings (see `docs/STORY.md`).
 5. **Gaun Yersel':** Subway pursuit with a boarding sequence
 6. **Here's Tae Us, Wha's Like Us:** finale, shipyard shootout and boat chase at dusk
 
+**Special mission, "Haste Ye Back" (playable):** race to Glasgow Airport for the Amsterdam away game, punch a stag-do lad whose kilt is on fire, make the flight, end up in Prestwick.
+
+**Stealable vehicles:** cars, vans, bikes, buses and black cabs on the roads; rib boats on the Clyde and canals; Scot Trail electric trains (navy and white) on the real railway lines, guarded by the purple-vested Track Safe team at every station (they run through tunnels and pick a branch at junctions with left/right); turboprop planes at the Glasgow Airport gates (stick to pitch and bank, pedals for throttle, no getting out in mid-air).
+
 **Special mission, "Keep the Heid":** drunk students nick the traffic cone off the Duke's head. Chase them through the city centre, get the cone back and put it back on the Duke before the polis arrive.
 
 Side activities: taxi fares, street racing, package delivery, vigilante patrol,

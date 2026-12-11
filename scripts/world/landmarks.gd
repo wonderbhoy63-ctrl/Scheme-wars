@@ -22,6 +22,7 @@ static func build(city: CityStreamer) -> void:
 	# McMoanagle's: a fictional fish-and-chip boat moored on the Forth and
 	# Clyde Canal by the Clydebank shopping centre. Canal runs about 20 deg
 	# north of east here.
+	_runway_markings(root, city.index.get("runways", []))
 	chip_boat_pos = city.geo(-4.4015, 55.90258)
 	_chip_boat(root, chip_boat_pos, deg_to_rad(20.0))
 
@@ -263,3 +264,41 @@ static func _chip_boat(root: Node3D, p: Vector3, yaw: float) -> void:
 	cs.position = Vector3(0.5, 2.5, 0)
 	body.add_child(cs)
 	b.add_child(body)
+
+
+## White centre-line dashes, threshold piano keys and edge lines on each runway.
+static func _runway_markings(root: Node3D, runways: Array) -> void:
+	var white := _mat(Color(0.92, 0.92, 0.9), 0.0, 0.6)
+	for r in runways:
+		var a := Vector3(float(r[0]), 0.04, float(r[1]))
+		var b := Vector3(float(r[2]), 0.04, float(r[3]))
+		var dir := (b - a).normalized()
+		var length := a.distance_to(b)
+		var yaw := atan2(dir.x, dir.z)
+		var side := dir.cross(Vector3.UP)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1, 0.02, 1)
+		mm.mesh = bm
+		var xf: Array = []
+		var d := 60.0
+		while d < length - 60.0:
+			xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(0.9, 1, 30)), a + dir * d))
+			d += 50.0
+		for e in [0.0, 1.0]:
+			var end: Vector3 = a + dir * (8.0 if e == 0.0 else length - 8.0)
+			for k in range(-6, 7):
+				if k == 0:
+					continue
+				xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(1.8, 1, 30)), end + dir * (15.0 if e == 0.0 else -15.0) + side * (k * 3.0)))
+		for sgn in [-1.0, 1.0]:
+			xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(0.9, 1, length)), (a + b) * 0.5 + side * sgn * 21.5))
+		mm.instance_count = xf.size()
+		for i in xf.size():
+			mm.set_instance_transform(i, xf[i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = white
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)

@@ -11,7 +11,7 @@ import pyarrow.compute as pc
 
 RELEASE = "2026-11-18.0"
 # West: Dalmuir/Clydebank (Titan crane). East: Parkhead. South: Queen's Park. North: Maryhill.
-W, S, E, N = -4.418, 55.828, -4.195, 55.906
+W, S, E, N = -4.475, 55.828, -4.195, 55.916
 THEMES = {
     "building": "theme=buildings/type=building",
     "segment": "theme=transportation/type=segment",

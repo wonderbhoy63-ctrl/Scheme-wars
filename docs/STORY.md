@@ -32,6 +32,8 @@ rebuilt, and a man who's not as hard as he thinks he is.
 | **The TV Licence Man** | A door-to-door con man in a hi-vis vest, "selling" fake TV licences round Clydebank. | "It's the law, pal. Three hunner, cash. I take Monzo." |
 | **Bankie Young Team** | The local neds: tracksuits, Buckfast-style tonic wine (fictional "St Mungo's Tonic"), mopeds. | "Haw, big man. Gonnae gie's a lend o' yer jaicket. Naw? Aye ye ur." |
 
+**Scot Trail** runs the trains: navy carriages with white saltire swooshes, always late, always "due to a fault". Its **Track Safe team** patrol every station in purple vests and take the job very, very seriously. Nick a train in front of them and they'll chase it down the platform shouting about tickets.
+
 **The Girder drink** ("Made in Scotland. Fae scrap.") turns up everywhere: health pick-up, running gag, plot device.
 
 ---
@@ -128,6 +130,7 @@ about what happens in that chapter:
 | Haud Yer Wheesht | Shut up / keep quiet | The stealth chapter, in a goth club where nobody talks anyway. |
 | Gaun Yersel' | Go on yourself! | Chasing a man round the Clockwork Orange with the whole carriage cheering. |
 | Here's Tae Us, Wha's Like Us | The toast: here's to us, who's like us (damn few, and they're all dead) | The finale. The toast ends "they're a' deid", which is about right. |
+| Haste Ye Back | Come back soon (said to visitors leaving) | Mick tries to leave for Amsterdam. He gets as far as Prestwick. |
 | Keep the Heid | Stay calm | Putting the cone back on the Duke's head. |
 
 Each panel is one shot of an in-engine cutscene: **camera** · **action** · **dialogue**.
@@ -240,6 +243,25 @@ The `scripts/missions/cutscene.gd` player runs these shot lists; the opening sce
 | — | *Gameplay: shootout across the shipyard, up the crane, then a boat chase down the Clyde under the Finnieston crane and the bridges.* | | |
 | 3 | On the river, Kerr's boat burning. | Kerr in the water, clinging to the ledger bag. | **KERR:** Michael! Son! We can share it! **MICK:** Naw, Alan. You can share a cell. |
 | 4 | *Ending choice: The Papers or The Money (see above).* | | |
+
+### Special: "Haste Ye Back" (Amsterdam away day, playable now)
+*The saying is what Scots say to visitors leaving: come back soon. Mick never gets further than Prestwick.*
+
+| # | Camera | Action | Dialogue |
+|---|---|---|---|
+| 1 | Close-up, Mick's phone. | Text from Stevie. | **TEXT – STEVIE:** AMSTERDAM. CLOVERS AWAY. FLIGHT'S AT SIX. WHERE ARE YE **MICK:** Six? It's... aw naw. |
+| 2 | Same. | Text from Jolene. | **TEXT – JOLENE:** Passport's in the bread bin. Bring me back cheese. NOT the smelly one. |
+| — | *Gameplay: five minutes to get from Clydebank to Glasgow Airport. Any motor, any route: the Renfrew bridge, a stolen boat across the Clyde, whatever works.* | | |
+| 3 | Airport drop-off. A stag do in kilts. One of them is on fire. | He tried to drink a flaming sambuca with his eyes shut. He's running in circles in front of the doors. | **STAG:** AAAAAAAAH! MA KILT! MA GOOD KILT! **BEST MAN:** He tried tae drink a flamin' sambuca wi' his eyes shut! |
+| 4 | Mick, flat. | | **MICK:** I'm no' missin' this flight for a man on fire. |
+| — | *Gameplay: punch the burning man. He goes down, rolls, the fire goes out.* | | |
+| 5 | The stag on the ground, smoking gently. | | **MICK:** Stop, drop an' roll, big man. Mainly drop. **STAG:** Cheers, pal. Ye've saved ma life. An' ma sporran. *(He charges Mick £20 for the sambuca.)* |
+| — | *Gameplay: run through the departures doors.* | | |
+| 6 | Wide, the runway. A turboprop takes off into the grey. | | **MICK:** Window seat. Wee bottle o' wine. This is the life, Mick. |
+| 7 | In the clouds. | | **CAPTAIN:** Due to fog in Amsterdam we'll be diverting to... Prestwick. |
+| 8 | Close on the plane, climbing away. | | **MICK:** ...Prestwick. **TEXT – STEVIE:** where are ye. we've got a canal boat. its on fire |
+
+*Writing note: the burning man is a daft stag-do accident, not a reference to any real event at the airport.*
 
 ### Special: "Keep the Heid"
 | # | Camera | Action | Dialogue |

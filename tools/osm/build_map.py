@@ -179,7 +179,7 @@ class Tile:
         self.ox, self.oz = ix * TILE, iz * TILE
         self.d = {k: [] for k in ["water", "shallow", "quay", "green", "plaza", "roads", "rails", "bldg",
                                   "trees", "lamps", "signals", "bus", "bench", "bollard", "walls",
-                                  "decks", "parapets", "parking"]}
+                                  "decks", "parapets", "parking", "air"]}
         self.ground = None   # None = full square
 
     def rel(self, x, z):
@@ -201,11 +201,11 @@ def main():
     wat = load("water", ["geometry", "class", "subtype"])
     use = load("land_use", ["geometry", "class", "subtype"])
     land = load("land", ["geometry", "class", "subtype"])
-    inf = load("infrastructure", ["geometry", "class", "subtype", "height"])
+    inf = load("infrastructure", ["geometry", "class", "subtype", "height", "names"])
     print("loaded", f"{time.time()-t0:.0f}s", flush=True)
 
     # The download box (see fetch_overture.py), snapped to whole tiles.
-    x0, z0 = proj_xy(-4.418, 55.906)
+    x0, z0 = proj_xy(-4.475, 55.916)
     x1, z1 = proj_xy(-4.195, 55.828)
     W = math.floor(x0 / TILE) * TILE
     E = math.ceil(x1 / TILE) * TILE
@@ -246,7 +246,8 @@ def main():
     print("water", len(deep), len(shallow), f"{time.time()-t0:.0f}s", flush=True)
 
     # ---------------- Roads (vehicle & foot) ----------------
-    road_lines = []      # (LineString, cls_id, half_width, is_bridge, name)
+    road_lines = []
+    rail_lines = []      # (LineString, cls_id, half_width, is_bridge, name)
     for g, c, st, sc, rf, rlf, nm in zip(seg["geom"], seg["class"], seg["subtype"], seg["subclass"],
                                          seg["road_flags"], seg["rail_flags"], seg["names"]):
         if st == "road":
@@ -261,6 +262,9 @@ def main():
             for ln in lines(g):
                 road_lines.append((ln, cid, hw, flag(rf, "is_bridge"), name))
         elif st == "rail":
+            # Trains run through tunnels too (rails.json); only open track is drawn.
+            if c in ("standard_gauge", "rail", "narrow_gauge"):
+                rail_lines.extend(lines(g))
             if flag(rlf, "is_tunnel") or flag(rlf, "is_underground") or c in ("subway", "funicular"):
                 continue
             for ln in lines(g):
@@ -302,6 +306,32 @@ def main():
     decks = shapely.simplify(decks, 0.3)
     print("decks", len(polys(decks)), f"{time.time()-t0:.0f}s", flush=True)
 
+    # ---------------- Airport: runways, taxiways, aprons ----------------
+    air_parts, runways, gates, aero_parts = [], [], [], []
+    for g, c, sub in zip(inf["geom"], inf["class"], inf["subtype"]):
+        if sub != "airport":
+            continue
+        if c in ("runway", "stopway"):
+            for ln in lines(g):
+                air_parts.append(ln.buffer(23.0, cap_style="flat"))
+                if c == "runway":
+                    cs = list(ln.coords)
+                    runways.append([round(v, 1) for v in (*cs[0], *cs[-1])])
+        elif c == "taxiway":
+            for ln in lines(g):
+                air_parts.append(ln.buffer(11.0))
+        elif c in ("apron", "helipad"):
+            air_parts += [p.buffer(0) for p in polys(g)]
+        elif c == "airport_gate" and isinstance(g, Point):
+            gates.append((g.x, g.y))
+        elif c in ("international_airport", "airport", "aerodrome"):
+            aero_parts.extend(polys(g))
+    air_u = shapely.difference(shapely.unary_union(air_parts), water_u).buffer(0) if air_parts else Polygon()
+    air_u = shapely.simplify(air_u, 0.5)
+    aero_u = shapely.unary_union(aero_parts).buffer(0) if aero_parts else Polygon()
+    shapely.prepare(aero_u)
+    print("airport", len(air_parts), len(runways), "runways", len(gates), "gates", flush=True)
+
     # ---------------- Ground, water, green, plaza per tile ----------------
     greens = []
     for g, c in zip(use["geom"], use["class"]):
@@ -314,6 +344,8 @@ def main():
     plazas = [p.buffer(0) for g, c in zip(use["geom"], use["class"]) if c in PLAZA_USE for p in polys(g)]
     plaza_u = shapely.difference(shapely.unary_union(plazas), water_u).buffer(0)
     green_u = shapely.difference(green_u, plaza_u).buffer(0)
+    green_u = shapely.difference(green_u, air_u).buffer(0)
+    plaza_u = shapely.difference(plaza_u, air_u).buffer(0)
     print("green/plaza unions", f"{time.time()-t0:.0f}s", flush=True)
     shapely.prepare(deep_u)
     for key, t in tiles.items():
@@ -338,6 +370,9 @@ def main():
         gp = shapely.intersection(green_u, b)
         if not gp.is_empty:
             t.d["green"] = tri_flat(shapely.simplify(gp, 0.4), t.ox, t.oz)
+        ap = shapely.intersection(air_u, b)
+        if not ap.is_empty:
+            t.d["air"] = tri_flat(ap, t.ox, t.oz)
         pp = shapely.intersection(plaza_u, b)
         if not pp.is_empty:
             t.d["plaza"] = tri_flat(shapely.simplify(pp, 0.3), t.ox, t.oz)
@@ -419,7 +454,12 @@ def main():
                 pal = PALETTES[district[3]]
                 pitched = False
                 rise = 0.0
-                if is_shed:
+                at_airport = not is_shed and shapely.contains_xy(aero_u, cx, cz)
+                if at_airport:
+                    # Terminals and hangars: modern glass and white cladding, flat roofs.
+                    style, col = 0.6, rng.choice([(0.85, 0.87, 0.9), (0.7, 0.75, 0.8), (0.9, 0.9, 0.88)])
+                    height = max(height, 12.0)
+                elif is_shed:
                     style, col = 0.1, rng.choice(INDUSTRIAL_COLS)
                 elif is_ind:
                     style, col = 0.1, rng.choice(INDUSTRIAL_COLS)
@@ -608,6 +648,42 @@ def main():
         names.append([ix, iz])
     print("tiles", len(names), f"{total/1e6:.1f} MB", f"{time.time()-t0:.0f}s", flush=True)
 
+    # ---------------- Railways (whole lines, for trains) ----------------
+    merged = shapely.line_merge(shapely.unary_union(rail_lines)) if rail_lines else None
+    rails_out = []
+    for ln in lines(merged):
+        ln = shapely.simplify(ln, 0.8)
+        if ln.length < 30:
+            continue
+        rails_out.append([round(v * 10) for xy in ln.coords for v in xy])
+    with open(os.path.join(OUT, "rails.json"), "w") as f:
+        json.dump(rails_out, f, separators=(",", ":"))
+    print("rail lines", len(rails_out), flush=True)
+
+    # Stations (train spawns) and boat moorings.
+    stations = []
+    for g, c, nm in zip(inf["geom"], inf["class"], inf.get("names", [None] * len(inf["geom"]))):
+        if c == "railway_station" and isinstance(g, Point):
+            stations.append([((nm or {}).get("primary") or "Station"), round(g.x, 1), round(g.y, 1)])
+    boat_spots = []
+    river = shapely.buffer(deep_u, -9.0)
+    for p in polys(river):
+        if p.area < 3000:
+            continue
+        ring = p.exterior
+        n = int(ring.length / 320.0)
+        for k in range(n):
+            a = ring.interpolate(k * 320.0)
+            b2 = ring.interpolate(k * 320.0 + 5.0)
+            yaw = math.atan2(-(b2.x - a.x), -(b2.y - a.y))
+            boat_spots.append([round(a.x, 1), round(a.y, 1), round(yaw, 2)])
+    term = proj_xy(-4.4318, 55.8697)
+    plane_spots = []
+    for gx, gz in gates:
+        yaw = math.atan2(-(term[0] - gx), -(term[1] - gz))
+        plane_spots.append([round(gx, 1), round(gz, 1), round(yaw, 2)])
+    print("stations", len(stations), "boat spots", len(boat_spots), "plane spots", len(plane_spots), flush=True)
+
     # ---------------- Landmarks & index ----------------
     def P(lon, lat):
         x, z = proj_xy(lon, lat)
@@ -638,7 +714,14 @@ def main():
             "riverside_museum": P(-4.30632, 55.86516),
             "clydebank_station": P(-4.40416, 55.90057),
             "byres_road": P(-4.29359, 55.87527),
+            "glasgow_airport": P(-4.4318, 55.8697),
+            "airport_drop_off": P(-4.4335, 55.8668),
+            "dalmuir": P(-4.4264, 55.9119),
         },
+        "runways": runways,
+        "stations": stations,
+        "boat_spots": boat_spots,
+        "plane_spots": plane_spots,
     }
     with open(os.path.join(OUT, "index.json"), "w") as f:
         json.dump(index, f, separators=(",", ":"))
@@ -661,6 +744,7 @@ def main():
 
     fill(green_u, (52, 78, 52))
     fill(plaza_u, (70, 68, 66))
+    fill(air_u, (58, 58, 60))
     fill(water_u, (38, 62, 92))
     for t in tiles.values():
         for b in t.d["bldg"]:

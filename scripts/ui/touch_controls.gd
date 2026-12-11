@@ -88,7 +88,14 @@ func set_enabled(on: bool) -> void:
 
 
 func _steer_mode() -> String:
+	# Planes always fly with the stick (up/down pitches, left/right banks).
+	if _flying():
+		return "stick"
 	return str(Game.settings.steer_mode)
+
+
+func _flying() -> bool:
+	return mode == "car" and Game.player != null and Game.player.vehicle != null and Game.player.vehicle.kind() == "plane"
 
 
 func _button_visible(b: Dictionary) -> bool:
@@ -221,7 +228,7 @@ func _apply_stick() -> void:
 	if v.length() < 0.12:
 		v = Vector2.ZERO
 	_set_axis("move_left", "move_right", v.x)
-	if mode == "car":
+	if mode == "car" and not _flying():
 		Input.action_release("move_forward")
 		Input.action_release("move_back")
 	else:
@@ -263,7 +270,7 @@ func _draw() -> void:
 		draw_circle(base, r, Color(0, 0, 0, 0.25 * alpha))
 		draw_arc(base, r, 0, TAU, 48, Color(1, 1, 1, 0.6 * alpha), 3.0, true)
 		var knob := base + _stick_vec * r
-		if mode == "car":
+		if mode == "car" and not _flying():
 			knob = base + Vector2(_stick_vec.x * r, 0)
 		draw_circle(knob, r * 0.42, Color(1, 1, 1, 0.55 * alpha))
 	# Buttons.

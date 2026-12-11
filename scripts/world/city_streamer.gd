@@ -35,6 +35,7 @@ var road_material: ShaderMaterial
 var pave_material: ShaderMaterial
 var plaza_material: ShaderMaterial
 var path_material: ShaderMaterial
+var air_material: ShaderMaterial
 var grass_material: ShaderMaterial
 var water_material: ShaderMaterial
 var quay_material: ShaderMaterial
@@ -117,6 +118,8 @@ func _make_materials() -> void:
 	pave_material = _shader("pavement")
 	plaza_material = _shader("pavement")
 	plaza_material.set_shader_parameter("tint", Vector3(0.46, 0.41, 0.37))
+	air_material = _shader("pavement")
+	air_material.set_shader_parameter("tint", Vector3(0.3, 0.3, 0.3))
 	path_material = _shader("pavement")
 	path_material.set_shader_parameter("tint", Vector3(0.34, 0.31, 0.27))
 	grass_material = _shader("grass")
@@ -209,7 +212,7 @@ func _process(delta: float) -> void:
 	if Game.weather:
 		wet = Game.weather.wetness
 	building_material.set_shader_parameter("night", night)
-	for m in [building_material, road_material, pave_material, plaza_material, path_material, grass_material]:
+	for m in [building_material, road_material, pave_material, plaza_material, path_material, grass_material, air_material]:
 		(m as ShaderMaterial).set_shader_parameter("wet", wet)
 	lamp_head_material.emission_energy_multiplier = 0.2 + night * 3.5
 	_update_signals(delta)
@@ -438,6 +441,10 @@ func _build_base(key: Vector2i, rec: Dictionary) -> void:
 		var gb := MeshBuf.new()
 		_flat_tris(gb, d.green, 0.02)
 		_add_mesh(rec, "base", origin, gb, grass_material)
+	if d.has("air"):
+		var ab := MeshBuf.new()
+		_flat_tris(ab, d.air, 0.025)
+		_add_mesh(rec, "base", origin, ab, air_material)
 	if d.has("plaza"):
 		var pb := MeshBuf.new()
 		_flat_tris(pb, d.plaza, 0.015)

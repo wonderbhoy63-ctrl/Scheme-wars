@@ -67,7 +67,7 @@ func _ready() -> void:
 	_model = VehicleModel.build(self, type_id, def, body_color)
 	add_child(_model)
 	_wheels = _model.get_meta("wheels", [])
-	_brake_mat = _model.get_meta("brake_mat", null)
+	_brake_mat = _model.get_meta("brake_mat") if _model.has_meta("brake_mat") else null
 	_siren_lights = _model.get_meta("siren", [])
 	_make_smoke()
 
@@ -78,6 +78,16 @@ func display_name() -> String:
 
 func is_bike() -> bool:
 	return type_id == "motorbike"
+
+
+## "road", "boat", "train" or "plane".
+func kind() -> String:
+	return def.get("kind", "road")
+
+
+## Planes: true once the wheels are off the ground.
+func is_airborne() -> bool:
+	return kind() == "plane" and global_position.y > 1.5
 
 
 func wake() -> void:
@@ -102,7 +112,7 @@ func set_driver(d: Node) -> void:
 
 func horn() -> void:
 	if _horn_time <= 0.0 and Game.audio:
-		Game.audio.play_at("horn", global_position, 2.0, 0.85 if def.mass > 2000.0 else 1.0)
+		Game.audio.play_at("horn", global_position, 2.0, 0.8 if float(def.size.z) > 8.0 else 1.0)
 	_horn_time = 0.4
 
 
@@ -113,6 +123,16 @@ func _physics_process(dt: float) -> void:
 	_crash_cd -= dt
 	if _asleep:
 		return
+	match kind():
+		"boat":
+			_boat_physics(dt)
+			return
+		"train":
+			_train_physics(dt)
+			return
+		"plane":
+			_plane_physics(dt)
+			return
 	var fwd := -global_basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
@@ -292,3 +312,242 @@ func _update_headlight() -> void:
 func _process(_delta: float) -> void:
 	if _head_light and _head_light.visible:
 		_head_light.light_energy = 3.5 * clampf(Game.night_factor() * 1.5 + (Game.weather.fog if Game.weather else 0.0), 0.0, 1.0)
+
+
+
+# ==============================================================================
+# Boats, trains and planes
+# ==============================================================================
+
+## Throttle/brake into speed, shared by the special vehicles.
+func _engine(dt: float, max_fwd: float, max_rev: float) -> void:
+	if health <= 0.0:
+		throttle = 0.0
+	if throttle > 0.05:
+		if speed < -0.5:
+			speed += def.brake * throttle * dt
+		else:
+			speed += def.accel * throttle * dt * (1.0 - clampf(speed / max_fwd, 0.0, 1.0) * 0.6)
+	if brake > 0.05:
+		if speed > 0.5:
+			speed -= def.brake * brake * dt
+		else:
+			speed -= def.accel * 0.5 * brake * dt
+	if throttle <= 0.05 and brake <= 0.05:
+		speed = move_toward(speed, 0.0, def.coast * dt)
+	speed = clampf(speed, -max_rev, max_fwd)
+
+
+func _hit_things_ahead(fwd: Vector3, reach: float) -> void:
+	# Big heavy things (trains) shove cars and people out the way.
+	if absf(speed) < 1.0:
+		return
+	var front := global_position + fwd * signf(speed) * reach
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var o: Vehicle = n
+		if o == self or o.kind() != "road":
+			continue
+		if o.global_position.distance_to(front) < 4.0:
+			o.apply_push(fwd * speed * 1.4 + Vector3(0, 0, 0))
+			o.take_damage(absf(speed) * 4.0)
+			if Game.audio and _crash_cd <= 0.0:
+				_crash_cd = 0.5
+				Game.audio.play_at("crash", o.global_position, 6.0)
+	for n in get_tree().get_nodes_in_group("npc"):
+		var npc: NPC = n
+		if npc.global_position.distance_to(front) < 3.0:
+			npc.hit(global_position)
+
+
+# --- Boat: floats on the river, slides about, can't climb out onto land. ------
+var _bob_t := 0.0
+
+func _boat_physics(dt: float) -> void:
+	_engine(dt, def.max_speed, def.max_speed * 0.35)
+	_steer = move_toward(_steer, steer_input, dt * 3.0)
+	var turn: float = _steer * def.turn * clampf(absf(speed) / 4.0, 0.25, 1.0) * (signf(speed) if absf(speed) > 0.3 else 1.0)
+	rotate_y(-turn * dt)
+	var fwd := -global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	_vel_h = _vel_h.lerp(fwd * speed, clampf(def.grip * dt, 0.0, 1.0))
+	_bob_t += dt
+	var surface := CityData.WATER_Y + 0.05 + sin(_bob_t * 1.7) * 0.06
+	velocity = Vector3(_vel_h.x + _push.x, (surface - global_position.y) * 6.0, _vel_h.z + _push.z)
+	move_and_slide()
+	_push = _push.move_toward(Vector3.ZERO, 6.0 * dt)
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var n := c.get_normal()
+		n.y = 0.0
+		if n.length() < 0.1:
+			continue
+		n = n.normalized()
+		var impact := -_vel_h.dot(n)
+		if impact > 2.0:
+			take_damage(impact * 1.2)
+			if Game.audio and _crash_cd <= 0.0:
+				_crash_cd = 0.4
+				Game.audio.play_at("thud", global_position, 2.0, 0.7)
+			_vel_h = _vel_h.bounce(n) * 0.4
+			speed = _vel_h.dot(fwd)
+	if driver == null and absf(speed) < 0.05 and _push.length() < 0.05:
+		speed = 0.0
+	var body: Node3D = _model.get_meta("body")
+	body.rotation.x = lerpf(body.rotation.x, clampf(speed / def.max_speed, 0.0, 1.0) * 0.12 + sin(_bob_t * 1.3) * 0.02, dt * 3.0)
+	body.rotation.z = lerpf(body.rotation.z, clampf(turn * speed * 0.02, -0.2, 0.2) + sin(_bob_t * 1.1) * 0.03, dt * 3.0)
+	var wk: Node3D = _model.get_meta("wake") if _model.has_meta("wake") else null
+	if wk:
+		wk.visible = speed > 4.0
+
+
+# --- Train: follows the real railway lines. ----------------------------------
+var rail_line := -1
+var rail_s := 0.0
+var rail_dir := 1      # +1 = facing along the line's point order, -1 = against
+
+## Put the train on the nearest track to its position. Returns false if none.
+func snap_to_rails() -> bool:
+	RailNet.load_net()
+	var n := RailNet.nearest(Vector2(global_position.x, global_position.z), 60.0)
+	if n.is_empty():
+		return false
+	rail_line = n[0]
+	rail_s = n[1]
+	var smp := RailNet.sample(rail_line, rail_s)
+	var t: Vector2 = smp[1]
+	var f := -global_basis.z
+	rail_dir = 1 if Vector2(f.x, f.z).dot(t) >= 0.0 else -1
+	_place_on_rails()
+	return true
+
+
+func _place_on_rails() -> void:
+	var smp := RailNet.sample(rail_line, rail_s)
+	var p: Vector2 = smp[0]
+	var t: Vector2 = smp[1] * float(rail_dir)
+	global_position = Vector3(p.x, 0.0, p.y)
+	rotation = Vector3(0, atan2(-t.x, -t.y), 0)
+
+
+func _train_physics(dt: float) -> void:
+	if rail_line < 0:
+		if not snap_to_rails():
+			return
+	_engine(dt, def.max_speed, def.max_speed * 0.5)
+	if absf(speed) < 0.001 and driver == null:
+		return
+	rail_s += speed * float(rail_dir) * dt
+	var len := RailNet.length_of(rail_line)
+	if rail_s < 0.0 or rail_s > len:
+		var at_end := 1 if rail_s > len else 0
+		var smp := RailNet.sample(rail_line, clampf(rail_s, 0.0, len))
+		var heading: Vector2 = smp[1] * (1.0 if at_end == 1 else -1.0)
+		var nxt := RailNet.next_line(rail_line, at_end, heading, steer_input * signf(speed))
+		if nxt.is_empty():
+			# Buffer stop.
+			rail_s = clampf(rail_s, 0.0, len)
+			if absf(speed) > 4.0:
+				take_damage(absf(speed) * 3.0)
+				if Game.audio:
+					Game.audio.play_at("crash", global_position, 6.0)
+			speed = 0.0
+		else:
+			var over := absf(rail_s - (len if at_end == 1 else 0.0))
+			var travel_sign := 1 if speed >= 0.0 else -1
+			rail_line = nxt[0]
+			# Direction the train is now moving along the new line.
+			var move_dir: int = nxt[2]
+			rail_dir = move_dir * travel_sign
+			rail_s = float(nxt[1]) + over * float(move_dir)
+	_place_on_rails()
+	var fwd := -global_basis.z
+	_hit_things_ahead(Vector3(fwd.x, 0, fwd.z).normalized(), def.size.z * 0.5 + 1.0)
+
+
+# --- Plane: arcade flight. Stick pitches and banks, pedals are the throttle. ---
+var pitch_input := 0.0   # +1 = pull up
+var _pitch := 0.0
+var _roll := 0.0
+var _vy := 0.0
+const TAKEOFF_SPEED := 42.0
+const CEILING := 900.0
+
+func _plane_physics(dt: float) -> void:
+	var dead := health <= 0.0
+	_engine(dt, def.max_speed, 4.0)
+	var airborne := global_position.y > 0.6
+	var fwd := -global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	_steer = move_toward(_steer, steer_input, dt * 2.0)
+	if not airborne:
+		# Taxiing: steer like a slow car, lift off once fast enough and pulling up.
+		var turn: float = _steer * 0.8 * clampf(absf(speed) / 6.0, 0.0, 1.0) * (1.0 - clampf(speed / def.max_speed, 0.0, 0.8))
+		rotate_y(-turn * dt)
+		_roll = lerpf(_roll, 0.0, dt * 4.0)
+		_pitch = lerpf(_pitch, 0.0, dt * 3.0)
+		_vy = 0.0
+		if speed > TAKEOFF_SPEED and pitch_input > 0.2 and not dead:
+			_pitch = 0.12
+			_vy = 3.0
+	else:
+		# Flying: bank to turn; below stall speed the nose drops.
+		_roll = lerpf(_roll, _steer * 0.75, dt * 1.8)
+		_pitch = clampf(_pitch + pitch_input * 0.7 * dt, -0.6, 0.45)
+		_pitch = lerpf(_pitch, 0.0, dt * 0.25)
+		rotate_y(-_roll * 0.55 * dt)
+		var lift := clampf((speed - TAKEOFF_SPEED * 0.8) / 15.0, 0.0, 1.0)
+		var want_vy := clampf(sin(_pitch) * speed * lift, -45.0, 20.0) - (1.0 - lift) * 14.0
+		if dead:
+			want_vy = -18.0
+			_pitch = lerpf(_pitch, -0.5, dt)
+		_vy = lerpf(_vy, want_vy, dt * 1.5)
+		if global_position.y > CEILING and _vy > 0.0:
+			_vy = 0.0
+		speed -= sin(_pitch) * 9.8 * dt * 0.4   # climbing costs speed, diving gains it
+	fwd = -global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	_vel_h = fwd * speed
+	velocity = Vector3(_vel_h.x, _vy, _vel_h.z)
+	if not airborne and _vy <= 0.0:
+		velocity.y = -2.0 if global_position.y > 0.05 else 0.0
+	move_and_slide()
+	# Touchdown, or a crash.
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var n := c.get_normal()
+		var hard := velocity.length() > 12.0 and (n.y < 0.7 or _vy < -7.0 or absf(_roll) > 0.5)
+		if hard and airborne:
+			_plane_crash()
+			return
+		if n.y < 0.7 and absf(speed) > 3.0:
+			take_damage(absf(speed) * 2.0)
+			speed *= 0.3
+	if global_position.y < 0.0 and not is_on_floor():
+		global_position.y = 0.0
+	if global_position.y < CityData.WATER_Y + 0.2:
+		_plane_crash()
+		return
+	var body: Node3D = _model.get_meta("body")
+	body.rotation.x = lerpf(body.rotation.x, _pitch, dt * 6.0)
+	body.rotation.z = lerpf(body.rotation.z, -_roll, dt * 6.0)
+	for prop in _model.get_meta("props", []):
+		(prop as Node3D).rotate_object_local(Vector3.FORWARD, dt * (8.0 + throttle * 40.0))
+	var gear: Node3D = _model.get_meta("gear") if _model.has_meta("gear") else null
+	if gear:
+		gear.visible = global_position.y < 60.0
+
+
+func _plane_crash() -> void:
+	if health > 0.0:
+		take_damage(health)
+	speed = 0.0
+	_vy = 0.0
+	if Game.audio:
+		Game.audio.play_at("crash", global_position, 10.0, 0.6)
+	Game.rumble(1.0, 1.0, 0.8)
+	if driver and driver == Game.player:
+		Events.notify.emit("WASTED\nThat's no' how ye land.", 3.0)
+		driver.call_deferred("exit_vehicle")

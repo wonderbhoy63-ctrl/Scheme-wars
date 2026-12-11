@@ -123,8 +123,17 @@ func _low_wall_ahead(hv: Vector3) -> bool:
 func _find_nearby_vehicle() -> void:
 	var best: Vehicle = null
 	var best_d := ENTER_RANGE
-	for v in get_tree().get_nodes_in_group("vehicles"):
-		var d := global_position.distance_to((v as Node3D).global_position)
+	for vv in get_tree().get_nodes_in_group("vehicles"):
+		var v: Vehicle = vv
+		# Distance to the vehicle's centre line, so long things (buses,
+		# trains, planes) can be entered from anywhere along their side.
+		var half: float = maxf(0.0, float(v.def.size.z) * 0.5 - float(v.def.size.x) * 0.5)
+		var axis := -v.global_basis.z
+		var rel := global_position - v.global_position
+		var along := clampf(rel.dot(axis), -half, half)
+		var closest := v.global_position + axis * along
+		var dh := Vector2(global_position.x - closest.x, global_position.z - closest.z).length()
+		var d := dh + absf(global_position.y - closest.y) * 0.3
 		if d < best_d:
 			best_d = d
 			best = v
@@ -158,6 +167,25 @@ func exit_vehicle() -> void:
 	if vehicle == null:
 		return
 	var v := vehicle
+	if v.is_airborne() and v.health > 0.0:
+		Events.notify.emit("Ye're up in the clouds, Mick. Land it first.", 2.5)
+		return
+	if v.kind() == "boat":
+		# Step off onto the nearest bit of quay, if there's one close enough.
+		# (find_open_spot hands back the point we gave it, y = -5, when it finds nothing.)
+		var land: Vector3 = Game.city.find_open_spot(Vector3(v.global_position.x, -5.0, v.global_position.z), 0.6, 14.0) if Game.city else Vector3(0, -5, 0)
+		if land.y < -1.0:
+			Events.notify.emit("Get tae the side first. Ye cannae swim.", 2.5)
+			return
+		v.set_driver(null)
+		v.speed = 0.0
+		vehicle = null
+		global_position = land + Vector3(0, 0.3, 0)
+		_shape.disabled = false
+		model.visible = true
+		_interact_cd = 0.5
+		Events.player_exited_vehicle.emit(v)
+		return
 	var size: Vector3 = v.def.size
 	# UK cars: the driver sits on the right, so get out on the right if there's room.
 	var spots := [v.global_basis.x * (size.x * 0.5 + 0.7), -v.global_basis.x * (size.x * 0.5 + 0.7), v.global_basis.z * (size.z * 0.5 + 1.0)]
@@ -187,7 +215,12 @@ func _drive(_dt: float) -> void:
 	if Game.settings.steer_mode == "tilt" and OS.has_feature("mobile"):
 		steer = clampf(Input.get_accelerometer().y / 5.0, -1.0, 1.0)
 	v.steer_input = steer
-	if Game.using_gamepad:
+	if v.kind() == "plane":
+		# Stick back pulls up, stick forward dives; pedals/triggers are the throttle.
+		v.pitch_input = Input.get_axis("move_forward", "move_back")
+		v.throttle = Input.get_action_strength("accelerate")
+		v.brake = Input.get_action_strength("brake")
+	elif Game.using_gamepad:
 		# Controller: triggers (or A/X on pads without analogue triggers) only,
 		# so steering with the stick never revs the engine by accident.
 		v.throttle = Input.get_action_strength("accelerate")
@@ -201,7 +234,7 @@ func _drive(_dt: float) -> void:
 	if Input.is_action_just_pressed("interact") and _interact_cd <= 0.0:
 		exit_vehicle()
 		return
-	if v.global_position.y < CityData.WATER_Y - 0.5:
+	if v.global_position.y < CityData.WATER_Y - 0.5 and v.kind() != "boat":
 		exit_vehicle()
 		_fished_out()
 

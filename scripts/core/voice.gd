@@ -21,6 +21,10 @@ const PROFILES := {
 	"GORDY": [0.9, 1.15, 4],
 	"TV LICENCE MAN": [1.25, 1.4, 5],
 	"THOMAS": [1.1, 0.95, 4],
+	"TRACK SAFE": [0.85, 1.15, 3],
+	"STAG": [1.3, 1.35, 1],
+	"BEST MAN": [1.0, 1.25, 5],
+	"CAPTAIN": [0.75, 0.9, 2],
 }
 
 var _voices: Array = []
