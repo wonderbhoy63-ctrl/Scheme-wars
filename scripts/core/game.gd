@@ -340,11 +340,24 @@ var _objective := ""
 var play_crash := ""
 
 
+## Bumped with every APK; see export_presets.cfg version/code.
+const BUILD := 20
+
+
 func _boot_check() -> void:
 	var prev := ""
 	if FileAccess.file_exists(BOOT_PATH):
 		prev = FileAccess.get_file_as_string(BOOT_PATH).strip_edges()
 	Events.objective_changed.connect(func(t: String) -> void: _objective = t.substr(0, 60).replace("\n", " "))
+	if int(settings.get("build", 0)) != BUILD:
+		# A new version: give it a fair start. Crashes from older builds
+		# (and the safe mode they caused) don't count against it.
+		settings.build = BUILD
+		settings.safe_level = 0
+		settings.graphics = 1
+		save_settings()
+		apply_settings()
+		prev = ""
 	if prev.begins_with("playing|"):
 		# It died mid-game while on screen (going to the background or quitting
 		# writes "paused"). Say what was happening; no safe mode for this.

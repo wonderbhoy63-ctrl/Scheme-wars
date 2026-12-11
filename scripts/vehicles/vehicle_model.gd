@@ -87,7 +87,7 @@ static func _taper(parent: Node3D, bottom: Vector2, top: Vector2, height: float,
 				st.set_normal(n)
 				st.add_vertex(q)
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+	mi.mesh = _array_mesh([st.commit_to_arrays()])
 	mi.material_override = mat
 	mi.position = pos
 	mi.visibility_range_end = VIS_RANGE
@@ -183,15 +183,43 @@ static func _profile(parent: Node3D, prof: PackedVector2Array, hw: float, tuck: 
 			var s_j: Vector3 = v3.call(sx * xw.call(qj.y), qj)
 			add.call(top_mat, o_i, s_i, s_j, bni, bni, bnj)
 			add.call(top_mat, o_i, s_j, o_j, bni, bnj, bnj)
-	var mesh := ArrayMesh.new()
+	var surfs: Array = []
+	var mats: Array = []
 	for mat in groups:
-		(groups[mat] as SurfaceTool).commit(mesh)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+		surfs.append((groups[mat] as SurfaceTool).commit_to_arrays())
+		mats.append(mat)
+	var mesh := _array_mesh(surfs, mats)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.visibility_range_end = VIS_RANGE
 	parent.add_child(mi)
 	return mi
+
+
+## Builds an ArrayMesh and keeps a copy of its data on the CPU side.
+## Reading mesh data back off the graphics chip (surface_get_arrays) crashed
+## some phones (Samsung Exynos, both Vulkan and OpenGL), so merging only ever
+## uses these copies or the shapes' own generated arrays.
+static func _array_mesh(surfs: Array, mats: Array = []) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for i in surfs.size():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surfs[i])
+		if i < mats.size():
+			mesh.surface_set_material(i, mats[i])
+	mesh.set_meta("cpu", surfs)
+	return mesh
+
+
+## A surface's vertex arrays without touching the graphics chip. Empty if
+## there is no CPU copy (the piece is then left as it is, unmerged).
+static func _arrays_of(m: Mesh, si: int) -> Array:
+	if m is PrimitiveMesh:
+		return (m as PrimitiveMesh).get_mesh_arrays() if si == 0 else []
+	if m.has_meta("cpu"):
+		var c: Array = m.get_meta("cpu")
+		if si < c.size():
+			return c[si]
+	return []
 
 
 ## Merges the plain mesh children of a node into one mesh (one surface per
@@ -205,13 +233,21 @@ static func merge_meshes(node: Node3D, skip: Array = [], vis_range := VIS_RANGE)
 		var mi := c as MeshInstance3D
 		if mi.mesh == null:
 			continue
+		var all_cpu := true
+		for si in mi.mesh.get_surface_count():
+			if _arrays_of(mi.mesh, si).is_empty():
+				all_cpu = false
+		if not all_cpu:
+			continue
 		var xf := mi.transform
 		var nb := xf.basis.inverse().transposed()
 		for si in mi.mesh.get_surface_count():
 			var mat: Material = mi.material_override if mi.material_override else mi.mesh.surface_get_material(si)
 			if mat == null:
 				continue
-			var arr := mi.mesh.surface_get_arrays(si)
+			var arr := _arrays_of(mi.mesh, si)
+			if arr.is_empty():
+				continue
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
@@ -237,7 +273,8 @@ static func merge_meshes(node: Node3D, skip: Array = [], vis_range := VIS_RANGE)
 		done.append(mi)
 	if done.size() < 2:
 		return
-	var mesh := ArrayMesh.new()
+	var surfs: Array = []
+	var mats: Array = []
 	for mat in groups:
 		var g: Array = groups[mat]
 		var arrays := []
@@ -245,8 +282,9 @@ static func merge_meshes(node: Node3D, skip: Array = [], vis_range := VIS_RANGE)
 		arrays[Mesh.ARRAY_VERTEX] = g[0]
 		arrays[Mesh.ARRAY_NORMAL] = g[1]
 		arrays[Mesh.ARRAY_INDEX] = g[2]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+		surfs.append(arrays)
+		mats.append(mat)
+	var mesh := _array_mesh(surfs, mats)
 	for mi in done:
 		node.remove_child(mi)
 		mi.free()
@@ -572,7 +610,9 @@ static func ghost_mesh(type_id: String) -> ArrayMesh:
 					var mat: Material = (ch as MeshInstance3D).material_override if (ch as MeshInstance3D).material_override else m.surface_get_material(si)
 					if mat == white_paint:
 						mat = tint
-					var arr := m.surface_get_arrays(si)
+					var arr := _arrays_of(m, si)
+					if arr.is_empty():
+						continue
 					var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 					var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 					var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
@@ -598,7 +638,8 @@ static func ghost_mesh(type_id: String) -> ArrayMesh:
 					g[2] = gi
 			stack.append([ch, cxf])
 	root.free()
-	var mesh := ArrayMesh.new()
+	var surfs: Array = []
+	var mats: Array = []
 	for mat in groups:
 		var g: Array = groups[mat]
 		var arrays := []
@@ -606,8 +647,9 @@ static func ghost_mesh(type_id: String) -> ArrayMesh:
 		arrays[Mesh.ARRAY_VERTEX] = g[0]
 		arrays[Mesh.ARRAY_NORMAL] = g[1]
 		arrays[Mesh.ARRAY_INDEX] = g[2]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+		surfs.append(arrays)
+		mats.append(mat)
+	var mesh := _array_mesh(surfs, mats)
 	return mesh
 
 
