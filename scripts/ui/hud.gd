@@ -83,7 +83,7 @@ func _build_status() -> void:
 	minimap.position = Vector2(16, 16)
 	minimap.size = Vector2(210, 232)
 	_root.add_child(minimap)
-	minimap.blips.append({"pos": CityData.PLACES.davies_flat, "color": Color(0.3, 0.9, 0.4), "label": "H"})
+	minimap.blips.append({"pos": CityData.PLACES.micks_flat, "color": Color(0.3, 0.9, 0.4), "label": "H"})
 
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_TOP_RIGHT)

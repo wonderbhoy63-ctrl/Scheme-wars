@@ -152,9 +152,9 @@ const BILLBOARD_LINES := ["GIRDER. Made in Scotland. Fae scrap.", "GIRDER: Cures
 
 ## Where things are. Used for spawning, missions and the map.
 const PLACES := {
-	"davies_flat": Vector3(-912, 0, -250),          # Dalmuir tenement, west side of the road
+	"micks_flat": Vector3(-912, 0, -250),          # Dalmuir tenement, west side of the road
 	"player_spawn": Vector3(-908.5, 0.3, -250),
-	"davies_car": Vector3(-904.6, 0.3, -226),
+	"micks_car": Vector3(-904.6, 0.3, -226),
 	"moran_scrapyard": Vector3(900, 0, -500),
 }
 

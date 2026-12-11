@@ -13,15 +13,15 @@ Data lives in plain GDScript data classes (Godot's equivalent of ScriptableObjec
 for example `scripts/world/city_data.gd` and `scripts/vehicles/vehicle_data.gd`.
 
 ## Protagonist
-**Davie Reid**, late 20s, bearded ex-courier from Dalmuir, Clydebank. His late
-da owed the Moran firm £60,000, and Big Tam Moran has passed the debt to Davie.
+**Mick Reid**, late 20s, bearded ex-courier from Dalmuir, Clydebank, and a die-hard East End Rovers fan (green and white hoops, never without his scarf). His late
+da owed the Moran firm £60,000, and Big Tam Moran has passed the debt to Mick.
 His wee sister Shannon is the leverage.
 
 ## Arc
-- **Hook:** Davie's courier van is nicked with a Moran package in the back. He chases it through the West End.
+- **Hook:** Mick's courier van is nicked with a Moran package in the back. He chases it through the West End.
 - **Rising action:** debt collecting, getaway driving, robberies and a nightclub break-in. The work gets nastier.
-- **Twist:** DS Alan Kerr, the bent detective who keeps "warning him off", invented the debt with Tam Moran so he'd have a deniable driver. Davie's da found out, and that's why he died.
-- **Finale:** a shootout at the shipyards, then a boat chase down the Clyde at dusk. Davie chooses: hand the evidence to the press, or take the money and run.
+- **Twist:** DS Alan Kerr, the bent detective who keeps "warning him off", invented the debt with Tam Moran so he'd have a deniable driver. Mick's da found out, and that's why he died.
+- **Finale:** a shootout at the shipyards, then a boat chase down the Clyde at dusk. Mick chooses: hand the evidence to the press, or take the money and run.
 
 ## Tone and content (mature)
 - Adult story with strong language, stylised violence and robberies.
@@ -50,7 +50,7 @@ it with **real Glasgow street and building data from OpenStreetMap** (© OpenStr
 contributors, ODbL; the credit goes in the game's credits screen). That covers
 Partick and the West End to Glasgow Green, and the Gorbals and Govan up to the M8.
 Dalmuir is about 9 km west of the centre, so it can't be in the same real-scale map.
-It stays as Davie's home in the story, reached by a short train-ride cutscene.
+It stays as Mick's home in the story, reached by a short train-ride cutscene.
 
 ## Graphics target and honest limits
 GTA IV-level visuals came from hundreds of artists hand-modelling every street.

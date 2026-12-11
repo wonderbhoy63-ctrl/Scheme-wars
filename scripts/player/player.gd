@@ -1,6 +1,6 @@
 class_name Player
 extends CharacterBody3D
-## Davie Reid: on-foot movement, jumping and vaulting low walls, entering and
+## Mick Reid: on-foot movement, jumping and vaulting low walls, entering and
 ## driving vehicles, health and armour, respawning.
 
 const WALK_SPEED := 2.8

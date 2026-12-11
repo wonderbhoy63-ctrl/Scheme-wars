@@ -36,13 +36,13 @@ func _ready() -> void:
 	add_child(spawner)
 
 	var player := Player.new()
-	player.name = "Davie"
+	player.name = "Mick"
 	add_child(player)
 	player.global_position = CityData.PLACES.player_spawn
 	player.model.rotation.y = -PI * 0.5   # facing the street
 
-	# Davie's own car, a tired old hatchback parked outside the close.
-	var car := spawner.spawn("hatchback", CityData.PLACES.davies_car, 0.0, Color(0.42, 0.5, 0.36))
+	# Mick's own car, a tired old hatchback parked outside the close.
+	var car := spawner.spawn("hatchback", CityData.PLACES.micks_car, 0.0, Color(0.42, 0.5, 0.36))
 	car.is_player_owned = true
 
 	var rig := CameraRig.new()
@@ -64,9 +64,9 @@ func _ready() -> void:
 func _opening_scene(hud: HUD) -> void:
 	await get_tree().create_timer(1.2).timeout
 	Events.district_changed.emit("Dalmuir & Clydebank")
-	hud.say("DAVIE", "Dalmuir. Same auld street, same auld rain.")
-	hud.say("DAVIE", "Shannon's at her pal's, Ma's on a double shift. Just me an' the motor, then.")
-	hud.say("DAVIE", "Sixty grand. Da owed the Morans sixty grand, an' now it's mine. Brilliant.", 4.0)
+	hud.say("MICK", "Dalmuir. Same auld street, same auld rain.")
+	hud.say("MICK", "Shannon's at her pal's, Ma's on a double shift. Just me an' the motor, then.")
+	hud.say("MICK", "Sixty grand. Da owed the Morans sixty grand, an' now it's mine. Brilliant.", 4.0)
 	hud.say("TEXT FROM: TAM MORAN", "Tomorrow. Nine sharp. Don't make me come lookin for ye, son.", 4.5)
 	await get_tree().create_timer(15.0).timeout
 	Events.objective_changed.emit("Free roam: explore Glasgow. Missions arrive in the next update.")

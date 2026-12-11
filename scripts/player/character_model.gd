@@ -64,12 +64,19 @@ func _build() -> void:
 	add_child(_torso)
 	_part(_torso, Vector3(0.44, 0.62, 0.24), Vector3(0, 0.33, 0), m_jacket)
 	_part(_torso, Vector3(0.12, 0.1, 0.12), Vector3(0, 0.68, 0), m_skin)          # neck
+	# East End Rovers scarf: green and white hoops.
+	var green := _mat("scarf_green", Color(0.05, 0.5, 0.22))
+	var white := _mat("scarf_white", Color(0.92, 0.92, 0.9))
+	for k in 4:
+		_part(_torso, Vector3(0.3, 0.035, 0.29), Vector3(0, 0.62 + k * 0.035, 0), green if k % 2 == 0 else white)
+	for k in 6:
+		_part(_torso, Vector3(0.1, 0.06, 0.03), Vector3(-0.08, 0.55 - k * 0.06, -0.135), green if k % 2 == 0 else white)
 	var head := Node3D.new()
 	head.position = Vector3(0, 0.84, 0)
 	_torso.add_child(head)
 	_part(head, Vector3(0.24, 0.26, 0.25), Vector3.ZERO, m_skin)
 	_part(head, Vector3(0.26, 0.08, 0.27), Vector3(0, 0.13, 0.01), m_hair)
-	# Davie's beard: a full but tidy one, jaw, chin and moustache.
+	# Mick's beard: a full but tidy one, jaw, chin and moustache.
 	var m_beard := _mat("beard", beard)
 	_part(head, Vector3(0.25, 0.1, 0.1), Vector3(0, -0.09, -0.09), m_beard)      # chin and jaw front
 	_part(head, Vector3(0.26, 0.14, 0.16), Vector3(0, -0.05, 0.0), m_beard)      # jaw sides
