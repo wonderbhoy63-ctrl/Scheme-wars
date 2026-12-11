@@ -249,3 +249,52 @@ func _make_sounds() -> void:
 		rain[i] = rain[i] * 0.25 + lp[i] * 0.6
 	sfx["rain"] = _wav(_normalise(rain, 0.6), true)
 	sfx["city"] = _wav(_normalise(_noise(4.0, 0.012, 0.0, true), 0.5), true)
+	# Guns: a sharp crack (bright noise burst) plus a low body thump.
+	for g in [["pistol", 0.35, 0.55, 22.0, 90.0], ["shotgun", 0.6, 0.35, 9.0, 60.0], ["smg", 0.18, 0.6, 35.0, 110.0]]:
+		var gs := _noise(float(g[1]), float(g[2]), float(g[3]))
+		for i in gs.size():
+			var t := float(i) / RATE
+			gs[i] += sin(TAU * float(g[4]) * t) * exp(-t * 25.0) * 0.9
+			if i < 300:
+				gs[i] += _rng.randf_range(-1, 1) * 1.5
+		sfx[g[0]] = _wav(_normalise(gs, 0.95))
+	# Melee: whoosh and a fleshy smack.
+	var whoosh := _noise(0.22, 0.15, 0.0)
+	for i in whoosh.size():
+		whoosh[i] *= sin(PI * float(i) / whoosh.size())
+	sfx["swing"] = _wav(_normalise(whoosh, 0.4))
+	var smack := _noise(0.15, 0.2, 30.0)
+	for i in smack.size():
+		smack[i] += sin(TAU * 140.0 * float(i) / RATE) * exp(-float(i) / RATE * 35.0)
+	sfx["hit"] = _wav(_normalise(smack, 0.8))
+	# Glass bottle smash.
+	var glass := PackedFloat32Array()
+	glass.resize(int(0.5 * RATE))
+	for i in glass.size():
+		var t := float(i) / RATE
+		glass[i] = (_rng.randf_range(-1, 1) * 0.6 + sin(TAU * (3000.0 + _rng.randf() * 2000.0) * t) * 0.3) * exp(-t * 9.0)
+	sfx["glass"] = _wav(_normalise(glass, 0.6))
+	sfx["empty"] = sfx["click"]
+	# Police siren (wail), looped.
+	var siren := PackedFloat32Array()
+	siren.resize(int(2.0 * RATE))
+	var sp := 0.0
+	for i in siren.size():
+		var t := float(i) / RATE
+		var f := 750.0 + 450.0 * (0.5 - 0.5 * cos(TAU * t / 2.0))
+		sp += f / RATE
+		siren[i] = (sin(TAU * sp) * 0.6 + signf(sin(TAU * sp)) * 0.15) * 0.5
+	sfx["siren"] = _wav(siren, true)
+	# Helicopter: thudding rotor, looped.
+	var heli := _noise(1.0, 0.05, 0.0, false)
+	for i in heli.size():
+		var t := float(i) / RATE
+		heli[i] *= 0.4 + 0.6 * pow(absf(sin(PI * t * 11.0)), 6.0)
+	sfx["heli"] = _wav(_normalise(heli, 0.7), true)
+	# Pick-up chime.
+	var chime := PackedFloat32Array()
+	chime.resize(int(0.3 * RATE))
+	for i in chime.size():
+		var t := float(i) / RATE
+		chime[i] = (sin(TAU * 880.0 * t) * (1.0 if t < 0.1 else 0.0) + sin(TAU * 1320.0 * t) * (1.0 if t >= 0.1 else 0.0)) * exp(-t * 6.0) * 0.4
+	sfx["pickup"] = _wav(chime)

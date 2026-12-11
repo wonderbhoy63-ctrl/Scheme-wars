@@ -19,6 +19,7 @@ THEMES = {
     "land_use": "theme=base/type=land_use",
     "land": "theme=base/type=land",
     "infrastructure": "theme=base/type=infrastructure",
+    "place": "theme=places/type=place",
 }
 
 proxy = os.environ.get("HTTPS_PROXY") or None
@@ -34,7 +35,8 @@ for name in sys.argv[1:] or THEMES:
                         "num_floors", "roof_shape", "roof_color", "facade_color", "facade_material",
                         "roof_material", "subclass", "road_flags", "level_rules", "road_surface",
                         "is_underground", "level", "surface", "elevation", "has_parts", "speed_limits",
-                        "access_restrictions", "rail_flags", "is_bridge", "is_tunnel"] if c in d.schema.names]
+                        "access_restrictions", "rail_flags", "is_bridge", "is_tunnel",
+                        "categories", "confidence", "basic_category", "taxonomy"] if c in d.schema.names]
     tbl = d.to_table(columns=cols, filter=f)
     pq.write_table(tbl, f"raw/{name}.parquet")
     print(name, tbl.num_rows, f"{time.time()-t:.0f}s", flush=True)

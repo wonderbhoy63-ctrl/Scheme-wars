@@ -14,6 +14,7 @@ var camera_rig = null
 var weather = null
 var day_night = null
 var audio = null
+var wanted: WantedSystem = null
 var voice = null
 
 ## True while a cutscene is playing (player input is ignored).

@@ -81,6 +81,7 @@ func _arrived() -> void:
 	_man.global_position = centre
 	_man.panic_center = centre
 	_man.set_on_fire(true)
+	_man.one_punch = true
 	if Game.player.vehicle:
 		Game.player.vehicle.speed = 0.0
 	var up := Vector3.UP

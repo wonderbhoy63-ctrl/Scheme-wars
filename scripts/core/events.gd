@@ -15,3 +15,14 @@ signal settings_changed
 signal player_died
 signal player_respawned
 signal vehicle_destroyed(vehicle: Node)
+
+## Combat and crime.
+signal gunshot(pos: Vector3, shooter: Node)
+## kind: assault, assault_weapon, murder, cop_assault, cop_murder, car_theft,
+## gunfire, train_theft, plane_theft, carjack. victim may be null.
+signal crime(kind: String, pos: Vector3, offender: Node, victim: Node)
+signal npc_died(npc: Node, killer: Node)
+signal wanted_changed(level: int)
+signal player_busted
+signal mission_passed(id: String)
+signal mission_failed(id: String)

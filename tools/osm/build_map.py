@@ -16,6 +16,7 @@ import json, math, os, random, sys, time
 import numpy as np
 import pyarrow.parquet as pq
 import shapely
+import shapely.ops
 from shapely.geometry import Polygon, MultiPolygon, LineString, Point, box
 from shapely.geometry.polygon import orient
 from shapely import STRtree
@@ -179,7 +180,7 @@ class Tile:
         self.ox, self.oz = ix * TILE, iz * TILE
         self.d = {k: [] for k in ["water", "shallow", "quay", "green", "plaza", "roads", "rails", "bldg",
                                   "trees", "lamps", "signals", "bus", "bench", "bollard", "walls",
-                                  "decks", "parapets", "parking", "air"]}
+                                  "decks", "parapets", "parking", "air", "shops"]}
         self.ground = None   # None = full square
 
     def rel(self, x, z):
@@ -630,6 +631,81 @@ def main():
                     n_pk += 1
             d += rng.uniform(11.0, 16.0)
     print("parking", n_pk, f"{time.time()-t0:.0f}s", flush=True)
+
+    # ---------------- Road network for traffic, police and pedestrians ----------------
+    # Nodes are segment end points (snapped to 0.5 m); edges keep their polyline,
+    # road class and half width. Everyone drives on the left.
+    node_id = {}
+    nodes = []
+    edges = []
+
+    def nid(x, z):
+        k = (round(x * 2), round(z * 2))
+        if k not in node_id:
+            node_id[k] = len(nodes)
+            nodes.append((x, z))
+        return node_id[k]
+
+    for ln, cid, hw, br, name in vehicle_roads:
+        ln = shapely.simplify(ln, 0.6)
+        cs = list(ln.coords)
+        if len(cs) < 2 or ln.length < 1.0:
+            continue
+        a = nid(*cs[0])
+        b = nid(*cs[-1])
+        if a == b:
+            continue
+        edges.append([a, b, cid, round(hw * 10)] + [round(v * 10) for xy in cs for v in xy])
+    # Junctions with traffic lights: nodes within 22 m of a signal.
+    node_tree = STRtree([Point(x, z) for x, z in nodes])
+    sig_nodes = set()
+    for g, c in zip(inf["geom"], inf["class"]):
+        if c == "traffic_signals" and isinstance(g, Point):
+            for i in node_tree.query(g.buffer(22.0)):
+                sig_nodes.add(int(i))
+    with open(os.path.join(OUT, "roads.json"), "w") as f:
+        json.dump({"n": [round(v * 10) for xy in nodes for v in xy], "e": edges, "s": sorted(sig_nodes)}, f, separators=(",", ":"))
+    print("road graph", len(nodes), "nodes", len(edges), "edges", flush=True)
+
+    # ---------------- Businesses: real locations, made-up names ----------------
+    sys.path.insert(0, HERE)
+    import shop_names
+    plc = load("place", ["geometry", "names", "confidence", "basic_category", "taxonomy", "id"])
+    n_shop = 0
+    for g, conf, basic, tax, pid in zip(plc["geom"], plc["confidence"], plc["basic_category"], plc["taxonomy"], plc["id"]):
+        if not isinstance(g, Point) or (conf or 0) < 0.55:
+            continue
+        kind = shop_names.classify((tax or {}).get("primary"), (tax or {}).get("hierarchy"), basic)
+        if kind is None:
+            continue
+        # Hang the sign on the nearest building wall, facing the nearest road.
+        cand = fp_tree.query(g.buffer(12.0))
+        if not len(cand):
+            continue
+        best = min(cand, key=lambda i: all_fp[i].distance(g))
+        bp = all_fp[best]
+        if bp.distance(g) > 12.0 or bp.area < 30:
+            continue
+        rl = road_tree.query(g.buffer(60.0))
+        if not len(rl):
+            continue
+        road = min(rl, key=lambda i: vehicle_roads[i][0].distance(g))
+        rp = shapely.ops.nearest_points(vehicle_roads[road][0], g)[0]
+        wall = shapely.ops.nearest_points(bp.exterior, rp)[0]
+        dx, dz = rp.x - wall.x, rp.y - wall.y
+        ll = math.hypot(dx, dz)
+        if ll < 0.5:
+            continue
+        dx, dz = dx / ll, dz / ll
+        sx, sz = wall.x + dx * 0.25, wall.y + dz * 0.25
+        t = tile_at(sx, sz, False)
+        if not t:
+            continue
+        yaw = math.atan2(dx, dz)
+        kid = shop_names.KIND_IDS.index(kind)
+        t.d["shops"].append(t.rel(sx, sz) + [round(yaw * 100), kid, shop_names.name_for(kind, pid)])
+        n_shop += 1
+    print("shops", n_shop, f"{time.time()-t0:.0f}s", flush=True)
 
     # ---------------- Write tiles ----------------
     names = []

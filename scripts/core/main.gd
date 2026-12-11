@@ -7,6 +7,8 @@ var spawner: VehicleSpawner
 
 
 func _ready() -> void:
+	Game.wanted = WantedSystem.new()
+	add_child(Game.wanted)
 	var audio := AudioManager.new()
 	audio.name = "Audio"
 	add_child(audio)
@@ -118,6 +120,7 @@ func _clyde_built(hud: HUD) -> void:
 	man.global_position = start
 	man.walk_to = mick + (start - mick).normalized() * 1.4
 	man.face = Game.player
+	man.one_punch = true
 	await get_tree().create_timer(2.0).timeout
 	hud.say("TV LICENCE MAN", "Afternoon, sir. TV Licensing. Ye're due three hunner. Cash.", 4.0)
 	await get_tree().create_timer(4.2).timeout

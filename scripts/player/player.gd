@@ -243,29 +243,23 @@ func _drive(_dt: float) -> void:
 func _punch() -> void:
 	_punch_cd = 0.45
 	model.punch()
-	var best: NPC = null
+	# Turn to face the nearest person in reach, then hit them.
+	var best: Node3D = null
 	var best_d := 2.3
 	for n in get_tree().get_nodes_in_group("npc"):
-		var npc: NPC = n
-		var to := npc.global_position - global_position
-		to.y = 0
-		var d := to.length()
-		# Hit whoever is closest; Mick turns to face them (easier on a phone).
-		if d < best_d:
-			best = npc
+		var d := global_position.distance_to((n as Node3D).global_position)
+		if d < best_d and not n.dead:
+			best = n
 			best_d = d
 	if best:
-		# Turn to face them so it looks right.
-		var to2 := best.global_position - global_position
-		model.rotation.y = atan2(-to2.x, -to2.z)
+		var to := best.global_position - global_position
+		model.rotation.y = atan2(-to.x, -to.z)
 		await get_tree().create_timer(0.1).timeout
 		if is_instance_valid(best):
-			best.hit(global_position)
+			best.take_hit(15.0, global_position, self, "punch")
 	elif Game.audio:
-		Game.audio.play("step", -14.0, 0.6)
+		Game.audio.play("swing", -8.0)
 
-
-# --- Health ---------------------------------------------------------------------
 func take_damage(amount: float) -> void:
 	if dead:
 		return
@@ -320,3 +314,11 @@ func _update_district() -> void:
 	if dname != _last_district:
 		_last_district = dname
 		Events.district_changed.emit(dname)
+
+
+## Damage from people and bullets (see Combat).
+func take_hit(amount: float, _from: Vector3, _attacker: Node, _kind: String) -> void:
+	if vehicle and _kind != "bullet":
+		return
+	take_damage(amount)
+	Game.rumble(0.5, 0.3, 0.15)

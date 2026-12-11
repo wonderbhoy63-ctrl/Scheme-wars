@@ -1,4 +1,4 @@
-loaded 4s
+loaded 3s
 bounds m -11000.0 6750.0 -5750.0 4250.0
 water 72 195 4s
 roads 51013
@@ -7,9 +7,11 @@ airport 61 2 runways 44 gates
 green/plaza unions 31s
 ground/water/green 189s
 buildings 106906 210s
-points 213s
-parking 95744 228s
-tiles 2831 26.2 MB 229s
+points 212s
+parking 95744 227s
+road graph 38409 nodes 34637 edges
+shops 13205 230s
+tiles 2831 26.7 MB 230s
 rail lines 891
 stations 54 boat spots 1518 plane spots 44
-minimap 4437 2500 234s
+minimap 4437 2500 236s
