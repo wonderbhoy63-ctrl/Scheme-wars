@@ -24,6 +24,10 @@ var _fight_cd := 10.0
 ## Folk hanging about outside shops and pubs (door key -> Array of NPCs).
 var _loiter: Dictionary = {}
 var _loiter_cd := 1.0
+## Seconds left in which folk may appear right beside Mick (after loading or a
+## jump across the map, while the screen is still fading in).
+var _warm := 4.0
+var _last_pp := Vector3.INF
 ## Folk wandering open ground (quays, parks, squares) away from streets.
 var strollers: Array = []
 
@@ -90,6 +94,11 @@ func _process(dt: float) -> void:
 		return
 	_t = 0.25
 	var pp: Vector3 = Game.player.global_position
+	if _last_pp != Vector3.INF and _last_pp.distance_to(pp) > 80.0:
+		_warm = 3.0
+		_loiter_cd = 0.0
+	_last_pp = pp
+	_warm -= 0.25
 	for i in range(peds.size() - 1, -1, -1):
 		var n = peds[i]
 		if not is_instance_valid(n):
@@ -108,7 +117,7 @@ func _process(dt: float) -> void:
 		_try_encounter(pp)
 	_loiter_cd -= 0.25
 	if _loiter_cd <= 0.0:
-		_loiter_cd = 1.5
+		_loiter_cd = 0.5 if _warm > 0.0 else 1.5
 		_update_loiterers(pp)
 	_fight_cd -= 0.25
 	if _fight_cd <= 0.0:
@@ -322,9 +331,12 @@ func _update_loiterers(pp: Vector3) -> void:
 		if _loiter.has(key):
 			continue
 		var d := p.distance_to(pp)
-		if d < 18.0:
-			continue
-		if cam and cam.is_position_in_frustum(p + Vector3(0, 1, 0)) and d < 40.0:
+		if _warm <= 0.0:
+			if d < 18.0:
+				continue
+			if cam and cam.is_position_in_frustum(p + Vector3(0, 1, 0)) and d < 40.0:
+				continue
+		elif d < 3.0:
 			continue
 		var kid: int = sp[1]
 		var who := _loiter_kinds(kid, h)
