@@ -669,6 +669,7 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), origin))
 	PhysicsServer3D.body_set_collision_layer(body, 1)
 	rec.body = body
+	_build_shops(rec, origin, d)
 
 	# Ground collision: the tile square, or its land triangles where there is water.
 	var gfaces := PackedVector3Array()
@@ -858,6 +859,98 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 			i += 3
 
 
+# --- Shop fronts: real locations, made-up names --------------------------------
+## Sign colours by kind id (mirrors tools/osm/shop_names.py KIND_IDS order).
+const SHOP_COLS := [Color(0.12, 0.2, 0.14), Color(0.05, 0.25, 0.5), Color(0.6, 0.08, 0.06), Color(0.35, 0.22, 0.12),
+	Color(0.15, 0.25, 0.55), Color(0.75, 0.1, 0.1), Color(0.1, 0.45, 0.2), Color(0.7, 0.4, 0.6), Color(0.85, 0.45, 0.1),
+	Color(0.1, 0.55, 0.35), Color(0.1, 0.2, 0.45), Color(0.45, 0.2, 0.55), Color(0.08, 0.08, 0.1), Color(0.2, 0.3, 0.6),
+	Color(0.35, 0.05, 0.4), Color(0.3, 0.3, 0.35), Color(0.25, 0.25, 0.3), Color(0.2, 0.2, 0.2)]
+## Parody high-street chains, mixed in with the local names.
+const CHAINS := {12: [["JB Sports", Color(0.05, 0.05, 0.05)], ["Sporty Indirect", Color(0.1, 0.15, 0.5)], ["Primate", Color(0.1, 0.55, 0.8)]],
+	4: [["Greggors", Color(0.1, 0.25, 0.6)]], 5: [["Asdeh", Color(0.35, 0.6, 0.15)]], 17: [["PurGym", Color(0.1, 0.1, 0.12)]]}
+var _shop_mat: StandardMaterial3D
+var _glass_mat: StandardMaterial3D
+var _box := BoxMesh.new()
+
+
+func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
+	if not d.has("shops") or (d.shops as Array).is_empty():
+		return
+	if _shop_mat == null:
+		_shop_mat = StandardMaterial3D.new()
+		_shop_mat.vertex_color_use_as_albedo = true
+		_shop_mat.roughness = 0.5
+		_glass_mat = StandardMaterial3D.new()
+		_glass_mat.vertex_color_use_as_albedo = true
+		_glass_mat.albedo_color = Color(0.25, 0.22, 0.18)
+		_glass_mat.emission_enabled = true
+		_glass_mat.emission = Color(1.0, 0.78, 0.5)
+		_glass_mat.emission_energy_multiplier = 0.9
+		_glass_mat.roughness = 0.1
+		_glass_mat.metallic = 0.4
+	var boards: Array = []
+	var bcols: Array = []
+	var glass: Array = []
+	var gcols: Array = []
+	for sh in d.shops:
+		var x := float(sh[0]) * 0.1
+		var z := float(sh[1]) * 0.1
+		var yaw := float(sh[2]) * 0.01
+		var kid := int(sh[3])
+		var nm: String = sh[4]
+		var col: Color = SHOP_COLS[clampi(kid, 0, SHOP_COLS.size() - 1)]
+		if CHAINS.has(kid):
+			var opts: Array = CHAINS[kid]
+			var hsh := absi(nm.hash())
+			if hsh % 100 < (45 if kid != 5 else 20):
+				var pick: Array = opts[hsh % opts.size()]
+				nm = pick[0]
+				col = pick[1]
+		var out := Vector3(sin(yaw), 0, cos(yaw))
+		var w := clampf(nm.length() * 0.34 + 1.2, 3.0, 8.0)
+		var c := Vector3(x, 3.5, z) + out * 0.12
+		boards.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(w, 0.85, 0.18)), c))
+		bcols.append(col)
+		glass.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(w - 0.4, 2.2, 0.08)), Vector3(x, 1.55, z) + out * 0.06))
+		gcols.append(Color(0.6 + 0.4 * col.r, 0.6 + 0.3 * col.g, 0.55 + 0.3 * col.b))
+		var lbl := Label3D.new()
+		lbl.text = nm
+		lbl.font_size = 64
+		lbl.pixel_size = 0.0055
+		lbl.outline_size = 0
+		lbl.modulate = Color(1, 1, 1) if col.get_luminance() < 0.55 else Color(0.05, 0.05, 0.05)
+		lbl.position = origin + c + out * 0.1
+		lbl.rotation.y = yaw
+		lbl.width = w / 0.0055
+		lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		lbl.visibility_range_end = 110.0
+		lbl.double_sided = false
+		lbl.shaded = false
+		add_child(lbl)
+		(rec.extras as Array).append(lbl)
+	_shop_multimesh(rec, origin, boards, bcols, _shop_mat, 260.0)
+	_shop_multimesh(rec, origin, glass, gcols, _glass_mat, 260.0)
+
+
+func _shop_multimesh(rec: Dictionary, origin: Vector3, xf: Array, cols: Array, mat: Material, range_end: float) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _box
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+		mm.set_instance_color(i, cols[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.position = origin
+	mmi.visibility_range_end = range_end
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	(rec.extras as Array).append(mmi)
+
+
 class _PropBatch:
 	var xforms: Array = []
 	var colors: Array = []
@@ -962,6 +1055,8 @@ func _make_light_pool() -> void:
 
 
 func _update_light_pool(night: float) -> void:
+	if _glass_mat:
+		_glass_mat.emission_energy_multiplier = lerpf(0.35, 2.4, night)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or night <= 0.01:
 		for l in _light_pool:
