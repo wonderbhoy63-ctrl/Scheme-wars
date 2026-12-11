@@ -35,6 +35,8 @@ var bank: float = 420.0
 var bank_log: Array = []
 ## True while the phone is up: Mick stands still and the touch buttons hide.
 var phone_open := false
+## True while a question (HUD.ask) is on screen.
+var choice_up := false
 ## The GPS route being shown on the minimap (lane points), if any.
 var gps_path := PackedVector3Array()
 ## Map pin dropped on the phone map (Vector3.INF when none).
@@ -249,6 +251,7 @@ func _setup_input_map() -> void:
 		"cover": [KEY_V],
 		"phone": [KEY_TAB],
 		"gear": [KEY_G],
+		"talk": [KEY_T],
 		"skip": [KEY_ENTER],
 	}
 	var pad_buttons := {
@@ -294,7 +297,7 @@ func _setup_input_map() -> void:
 		var alt := InputEventJoypadButton.new()
 		alt.button_index = pair[1]
 		InputMap.action_add_event(pair[0], alt)
-	for pair2 in [["gear", JOY_BUTTON_DPAD_UP], ["skip", JOY_BUTTON_DPAD_RIGHT]]:
+	for pair2 in [["gear", JOY_BUTTON_DPAD_UP], ["skip", JOY_BUTTON_DPAD_RIGHT], ["talk", JOY_BUTTON_DPAD_LEFT]]:
 		var gb := InputEventJoypadButton.new()
 		gb.button_index = pair2[1]
 		InputMap.action_add_event(pair2[0], gb)

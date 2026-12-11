@@ -84,6 +84,12 @@ func _ready() -> void:
 	phone_layer.add_child(Phone.new())
 	home_pos = city.find_open_spot(city.landmark("dalmuir"), 1.0, 80.0)
 	RoadNet.load_net()
+	var traffic := TrafficManager.new()
+	traffic.name = "Traffic"
+	add_child(traffic)
+	var peds := PedManager.new()
+	peds.name = "Peds"
+	add_child(peds)
 
 	await get_tree().process_frame
 	hud.hide_loading()

@@ -15,6 +15,13 @@ var cruise := 13.0          # m/s (about 30 mph)
 var stop_at_end := true
 var done := false
 
+## Wandering traffic: keeps extending its own route at random junctions.
+var wander := false
+var _w_edge := -1
+var _w_dir := 1
+var _speeds := PackedFloat32Array()
+var _stops: Array = []      # [path index, axis "ns"/"ew"]
+var _wrng := RandomNumberGenerator.new()
 var _stuck_t := 0.0
 var _reverse_t := 0.0
 var _ray_t := 0.0
@@ -31,9 +38,74 @@ func start(v: Vehicle, p: PackedVector3Array) -> void:
 	v.gear = 1
 
 
+## Start driving around at random from a point on the road network.
+func start_wander(v: Vehicle, edge: int, s: float, dir: int) -> void:
+	vehicle = v
+	wander = true
+	done = false
+	_wrng.randomize()
+	_w_edge = edge
+	_w_dir = dir
+	path = PackedVector3Array()
+	_speeds = PackedFloat32Array()
+	_stops.clear()
+	_add_edge(edge, s, RoadNet.length(edge) if dir > 0 else 0.0, dir)
+	_extend()
+	_extend()
+	idx = 0
+	v.set_driver(self)
+	v.handbrake = false
+	v.gear = 1
+
+
+func _add_edge(e: int, s0: float, s1: float, dir: int) -> void:
+	var n := maxi(1, ceili(absf(s1 - s0) / 7.0))
+	var sp := RoadNet.speed_of(e) * _wrng.randf_range(0.8, 1.0)
+	for i in n + 1:
+		var p := RoadNet.lane_point(e, lerpf(s0, s1, float(i) / float(n)), dir)
+		if path.size() > 0 and path[path.size() - 1].distance_to(p) < 2.0:
+			continue
+		path.append(p)
+		_speeds.append(sp)
+
+
+func _extend() -> void:
+	var node := RoadNet.end_node(_w_edge, _w_dir)
+	if RoadNet.is_signal(node) and path.size() > 1:
+		var a := path[path.size() - 2]
+		var b := path[path.size() - 1]
+		var axis := "ns" if absf(b.z - a.z) > absf(b.x - a.x) else "ew"
+		_stops.append([path.size() - 1, axis])
+	var nxt := RoadNet.next_edge(node, _w_edge, Vector2.INF, _wrng)
+	if nxt.is_empty():
+		_w_dir = -_w_dir   # dead end: turn round
+	else:
+		_w_edge = nxt[0]
+		_w_dir = nxt[1]
+	var l := RoadNet.length(_w_edge)
+	_add_edge(_w_edge, 0.0 if _w_dir > 0 else l, l if _w_dir > 0 else 0.0, _w_dir)
+
+
+func _trim() -> void:
+	var cut := idx - 4
+	path = path.slice(cut)
+	_speeds = _speeds.slice(cut)
+	idx -= cut
+	var keep: Array = []
+	for st in _stops:
+		if int(st[0]) - cut >= 0:
+			keep.append([int(st[0]) - cut, st[1]])
+	_stops = keep
+
+
 func _physics_process(dt: float) -> void:
 	if vehicle == null or not is_instance_valid(vehicle) or done:
 		return
+	if wander:
+		if idx > path.size() - 14:
+			_extend()
+		if idx > 60:
+			_trim()
 	if path.size() < 2:
 		_finish()
 		return
@@ -44,7 +116,7 @@ func _physics_process(dt: float) -> void:
 		idx += 1
 	var target := path[idx]
 	var remaining := Vector2(path[path.size() - 1].x - pos.x, path[path.size() - 1].z - pos.z).length()
-	if idx >= path.size() - 1 and remaining < 4.5:
+	if not wander and idx >= path.size() - 1 and remaining < 4.5:
 		_finish()
 		return
 	var fwd := -vehicle.global_basis.z
@@ -58,8 +130,26 @@ func _physics_process(dt: float) -> void:
 		var b := Vector2(path[idx + 2].x - path[idx + 1].x, path[idx + 2].z - path[idx + 1].z)
 		if a.length() > 0.1 and b.length() > 0.1:
 			bend = absf(a.angle_to(b))
-	var want := cruise * clampf(1.0 - bend * 0.9, 0.35, 1.0)
-	want = minf(want, 3.0 + remaining * 0.45)
+	var base := cruise
+	if wander and idx < _speeds.size():
+		base = _speeds[idx]
+	var want := base * clampf(1.0 - bend * 0.9, 0.35, 1.0)
+	if not wander:
+		want = minf(want, 3.0 + remaining * 0.45)
+	# Traffic lights.
+	if wander and Game.city:
+		for st in _stops:
+			var si: int = st[0]
+			if si < idx - 1:
+				continue
+			var sp3 := path[si]
+			var dd := Vector2(sp3.x - pos.x, sp3.z - pos.z).length()
+			if dd > 40.0:
+				break
+			var phase: String = Game.city.signal_phase
+			if phase != st[1] and dd > 3.0 and not (phase == "amber" and dd < 8.0):
+				want = minf(want, maxf(0.0, (dd - 9.0) * 0.6))
+			break
 	if absf(ang) > 1.0:
 		want = minf(want, 5.0)
 	# Something in front?
@@ -73,10 +163,11 @@ func _physics_process(dt: float) -> void:
 	if _blocked:
 		want = 0.0
 		_blocked_t += dt
-		if _blocked_t > 1.5 and not _honked:
+		var patience := 4.0 if wander else 1.0
+		if _blocked_t > 1.5 * patience and not _honked:
 			_honked = true
 			vehicle.horn()
-		if _blocked_t > 3.5:
+		if _blocked_t > 3.5 * patience:
 			# Squeeze round it: back up a touch, then go regardless.
 			_blocked_t = 0.0
 			_honked = false

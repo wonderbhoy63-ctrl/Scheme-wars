@@ -298,6 +298,32 @@ func _make_sounds() -> void:
 		sp += f / RATE
 		siren[i] = (sin(TAU * sp) * 0.6 + signf(sin(TAU * sp)) * 0.15) * 0.5
 	sfx["siren"] = _wav(siren, true)
+	# Marching band loop: bass drum, snare rolls and a flute tune (original).
+	var bpm := 112.0
+	var beat := 60.0 / bpm
+	var tune := [67, 71, 74, 71, 72, 71, 69, 67, 69, 71, 72, 74, 76, 74, 72, 71,
+		67, 71, 74, 71, 72, 74, 76, 79, 78, 76, 74, 72, 71, 69, 67, 67]
+	var bars := tune.size() * 0.5 * beat
+	var band := PackedFloat32Array()
+	band.resize(int(bars * RATE))
+	for i in band.size():
+		var t := float(i) / RATE
+		var bt := fmod(t, beat)
+		var v := 0.0
+		# Bass drum on every beat.
+		v += sin(TAU * (55.0 + 60.0 * exp(-bt * 30.0)) * bt) * exp(-bt * 9.0) * 0.6
+		# Snare on the off-beats.
+		var ot := fmod(t + beat * 0.5, beat)
+		if int(t / beat) % 2 == 1:
+			v += _rng.randf_range(-1, 1) * exp(-ot * 22.0) * 0.25
+		# Flute: eighth notes with a wee vibrato.
+		var note := int(t / (beat * 0.5)) % tune.size()
+		var nt := fmod(t, beat * 0.5)
+		var f := 440.0 * pow(2.0, (float(tune[note]) - 69.0) / 12.0) * 2.0
+		var env := minf(1.0, nt * 40.0) * minf(1.0, (beat * 0.5 - nt) * 25.0)
+		v += (sin(TAU * f * t + sin(TAU * 5.5 * t) * 0.6) * 0.7 + sin(TAU * f * 2.0 * t) * 0.1) * env * 0.22
+		band[i] = v * 0.7
+	sfx["band"] = _wav(band, true)
 	# Helicopter: thudding rotor, looped.
 	var heli := _noise(1.0, 0.05, 0.0, false)
 	for i in heli.size():

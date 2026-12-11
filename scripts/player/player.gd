@@ -14,6 +14,8 @@ var vehicle: Vehicle = null
 ## The vehicle Mick is a passenger in (taxi), or null.
 var riding: Vehicle = null
 var nearby_vehicle: Vehicle = null
+## Somebody close enough to TALK to.
+var nearby_npc: NPC = null
 var health := 100.0
 var armour := 0.0
 var max_health := 100.0
@@ -63,7 +65,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if vehicle:
 		_drive(dt)
-	elif Game.phone_open:
+	elif Game.phone_open or Game.choice_up:
 		# Phone up: stand still and look at it.
 		velocity.x = move_toward(velocity.x, 0.0, dt * 20.0)
 		velocity.z = move_toward(velocity.z, 0.0, dt * 20.0)
@@ -80,6 +82,7 @@ func _physics_process(dt: float) -> void:
 		model.set_scarf(Game.scarf_on())
 		if vehicle == null:
 			_find_nearby_vehicle()
+			_find_nearby_npc()
 
 
 # --- On foot -------------------------------------------------------------------
@@ -119,6 +122,8 @@ func _on_foot(dt: float) -> void:
 
 	if Input.is_action_just_pressed("interact") and nearby_vehicle and _interact_cd <= 0.0:
 		enter_vehicle(nearby_vehicle)
+	if Input.is_action_just_pressed("talk") and nearby_npc and is_instance_valid(nearby_npc) and not Game.hud.choice_open():
+		Encounter.talk(nearby_npc)
 	_punch_cd -= dt
 	if Input.is_action_just_pressed("attack") and _punch_cd <= 0.0:
 		_punch()
@@ -134,6 +139,19 @@ func _low_wall_ahead(hv: Vector3) -> bool:
 	var low := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.6, 0), global_position + Vector3(0, 0.6, 0) + f * 1.0, 1 | 2)
 	var high := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.7, 0), global_position + Vector3(0, 1.7, 0) + f * 1.2, 1 | 2)
 	return not space.intersect_ray(low).is_empty() and space.intersect_ray(high).is_empty()
+
+
+func _find_nearby_npc() -> void:
+	nearby_npc = null
+	var best_d := 2.8
+	for n in get_tree().get_nodes_in_group("npc"):
+		var npc: NPC = n
+		if npc.down or npc.dead or npc.state == "fight" or npc.state == "flee" or npc.kind == "amber":
+			continue
+		var d := npc.global_position.distance_to(global_position)
+		if d < best_d:
+			best_d = d
+			nearby_npc = npc
 
 
 func _find_nearby_vehicle() -> void:
@@ -162,7 +180,10 @@ func enter_vehicle(v: Vehicle) -> void:
 		Events.notify.emit("That motor's knackered.", 2.0)
 		return
 	if v.driver != null:
-		return
+		if v.driver is AIDriver and not v.has_meta("taxi"):
+			_carjack(v)
+		else:
+			return
 	if v.locked:
 		if Game.hud and Game.hud.has_method("start_hotwire"):
 			Game.hud.start_hotwire(v)
@@ -177,6 +198,30 @@ func enter_vehicle(v: Vehicle) -> void:
 		(v.get_node("Model").get_meta("rider") as Node3D).visible = true
 	_interact_cd = 0.5
 	Events.player_entered_vehicle.emit(v)
+
+
+## Drag the driver out of a car that's being driven. They run or fight.
+func _carjack(v: Vehicle) -> void:
+	var d: AIDriver = v.driver
+	d.release()
+	d.queue_free()
+	var side := v.global_basis.x
+	var at := v.global_position - side * (float(v.def.size.x) * 0.5 + 1.0)
+	var npc := NPC.new()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	npc.setup_kind(["worker", "punter", "granny", "ned", "student"][rng.randi() % 5], rng)
+	get_tree().current_scene.add_child(npc)
+	npc.global_position = Vector3(at.x, 0.3, at.z)
+	npc.managed = true
+	Events.crime.emit("carjack", v.global_position, self, npc)
+	if npc.brave:
+		npc.attack(self)
+		Game.hud.say(npc.display_name, ["Ma motor! Ah'll batter ye!", "Gonnae no' dae that! Right, square go!"][rng.randi() % 2], 2.5)
+	else:
+		npc.flee(v.global_position)
+		Game.hud.say(npc.display_name, ["Take it! Take it! It's no' even paid aff!", "Ah'm phonin' the polis!"][rng.randi() % 2], 2.5)
+	v.speed = 0.0
 
 
 ## Sit in the back of a vehicle someone else is driving (taxis).

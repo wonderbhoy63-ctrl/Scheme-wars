@@ -58,6 +58,7 @@ func _define_buttons() -> void:
 		{"id": "horn", "label": "HORN", "action": "horn", "pos": Vector2(-380, -80), "r": 36.0, "modes": ["car"], "kind": "hold", "anchor": "br"},
 		{"id": "left", "label": "<", "action": "move_left", "pos": Vector2(105, -115), "r": 62.0, "modes": ["car_arrows"], "kind": "hold", "anchor": "bl"},
 		{"id": "right", "label": ">", "action": "move_right", "pos": Vector2(255, -115), "r": 62.0, "modes": ["car_arrows"], "kind": "hold", "anchor": "bl"},
+		{"id": "talk", "label": "TALK", "action": "talk", "pos": Vector2(-380, -150), "r": 44.0, "modes": ["foot"], "kind": "hold", "anchor": "br"},
 		{"id": "gear", "label": "D", "action": "gear", "pos": Vector2(-385, -205), "r": 38.0, "modes": ["car"], "kind": "hold", "anchor": "br"},
 		{"id": "phone", "label": "PHONE", "action": "phone", "pos": Vector2(-44, 120), "r": 34.0, "modes": ["foot", "car", "ride"], "kind": "hold", "anchor": "tr"},
 		{"id": "skip", "label": "SKIP", "action": "skip", "pos": Vector2(-110, -120), "r": 60.0, "modes": ["ride"], "kind": "hold", "anchor": "br"},
@@ -110,6 +111,8 @@ func _button_visible(b: Dictionary) -> bool:
 		return false
 	if b.id == "enter":
 		return Game.player != null and Game.player.nearby_vehicle != null
+	if b.id == "talk":
+		return Game.player != null and Game.player.nearby_npc != null and Game.player.nearby_vehicle == null
 	if b.id == "gear":
 		return Game.player != null and Game.player.vehicle != null and Game.player.vehicle.kind() in ["road", "boat"]
 	return true

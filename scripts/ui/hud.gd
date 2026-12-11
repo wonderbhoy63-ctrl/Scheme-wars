@@ -28,6 +28,13 @@ var _loading: ColorRect
 var _gps_label: Label
 var _scale: BehaviourBar
 var _fade: ColorRect
+var _choice: PanelContainer
+var _choice_box: VBoxContainer
+var _choice_cb: Callable
+var _choice_t := 0.0
+var _choice_n := 0
+var _choice_bar: ProgressBar
+var _choice_total := 1.0
 
 var _notify_time := 0.0
 var _district_time := 0.0
@@ -202,6 +209,73 @@ func _build_loading() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
+## Ask the player a question with buttons (touch, mouse or controller).
+## cb receives the chosen index; running out of time picks the last option.
+func ask(question: String, options: Array, cb: Callable, seconds := 10.0) -> void:
+	if _choice == null:
+		_choice = PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.04, 0.04, 0.06, 0.9)
+		sb.set_corner_radius_all(12)
+		sb.border_color = Color(0.55, 0.35, 0.8)
+		sb.set_border_width_all(3)
+		for side in ["left", "right", "top", "bottom"]:
+			sb.set("content_margin_" + side, 14)
+		_choice.add_theme_stylebox_override("panel", sb)
+		_root.add_child(_choice)
+		_choice_box = VBoxContainer.new()
+		_choice_box.add_theme_constant_override("separation", 8)
+		_choice.add_child(_choice_box)
+	for c in _choice_box.get_children():
+		c.queue_free()
+	var q := _label(Game.clean_text(question), _ls(26, Color(0.95, 0.8, 0.45), 4), _choice_box)
+	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_choice_bar = ProgressBar.new()
+	_choice_bar.show_percentage = false
+	_choice_bar.custom_minimum_size = Vector2(0, 6)
+	_choice_box.add_child(_choice_bar)
+	var first: Button = null
+	for i in options.size():
+		var b := Button.new()
+		b.text = Game.clean_text(options[i])
+		b.custom_minimum_size = Vector2(0, 58)
+		b.add_theme_font_size_override("font_size", 24)
+		b.pressed.connect(_choose.bind(i))
+		_choice_box.add_child(b)
+		if first == null:
+			first = b
+	var vp := get_viewport().get_visible_rect().size
+	var w := minf(560.0, vp.x * 0.6)
+	_choice.size = Vector2(w, 0)
+	_choice.position = Vector2((vp.x - w) * 0.5, vp.y * 0.32)
+	_choice.visible = true
+	_choice_cb = cb
+	_choice_n = options.size()
+	_choice_t = seconds
+	_choice_total = seconds
+	Game.choice_up = true
+	if Game.touch:
+		Game.touch.set_enabled(false)
+	first.call_deferred("grab_focus")
+
+
+func choice_open() -> bool:
+	return _choice != null and _choice.visible
+
+
+func _choose(i: int) -> void:
+	if not choice_open():
+		return
+	_choice.visible = false
+	Game.choice_up = false
+	if Game.touch and not Game.phone_open:
+		Game.touch.set_enabled(true)
+	if Game.audio:
+		Game.audio.play("click", -6.0)
+	if _choice_cb.is_valid():
+		_choice_cb.call(i)
+
+
 ## Quick fade to a colour and back (taxi skips, camera flash).
 func fade(seconds: float, col := Color.BLACK) -> void:
 	if _fade == null:
@@ -270,6 +344,11 @@ func _process(delta: float) -> void:
 	_vehicle_name.modulate.a = clampf(_vehicle_name_time, 0.0, 1.0)
 	_stars.queue_redraw()
 	_scale.queue_redraw()
+	if choice_open():
+		_choice_t -= delta
+		_choice_bar.value = 100.0 * _choice_t / _choice_total
+		if _choice_t <= 0.0:
+			_choose(_choice_n - 1)
 	_gps_label.text = Game.gps.instruction if Game.gps else ""
 	# Subtitles.
 	_subtitle_time -= delta
