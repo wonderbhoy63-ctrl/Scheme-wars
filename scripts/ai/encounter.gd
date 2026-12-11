@@ -174,6 +174,9 @@ const GREET_KIND := {
 	"worker": ["Cannae stop, ah'm on ma break.", "Ah'm meant tae be fixin' that road. It can wait.", "Ye no' workin' the day? Lucky bastard."],
 	"student": ["Hiya! Sorry, ah'm English Lit. Ah've got a seminar.", "Is it aye this wet?", "Know anywhere cheap for a pint?"],
 	"stag": ["WAHEY! Big man! Ye comin' wi' us?", "Ah'm gettin' married on Saturday an' ah cannae feel ma face!"],
+	"piper": ["Ah know four tunes. This is aw four at once.", "Tourists love it. Locals want me deid.", "Requests? Aye. Ah'll play it anyway."],
+	"big_issue": ["Big Ishoo! Big Ishoo! ...Awright, pal. Want wan?", "Three quid an' ye get a crossword ye'll never finish.", "Ah've sold four the day. One wis tae a dug."],
+	"ice_cream": ["A 99 wi' raspberry? Ye're a man o' culture.", "Ah've been parked here since 1987. The van's no' moved either.", "Oyster? Slider? Mars bar wafer? Ah'll see whit ah've got."],
 }
 const BANTER_ANGRY := ["Ye want a square go? Eh?", "Say that again. Go on.", "Right. That's it."]
 const THANKS := ["Aw, cheers big man! Ye're a gent.", "A fiver? Ah'll get masel a sausage roll. Ta!", "Ye're too good tae me. Ah'll no' forget this."]

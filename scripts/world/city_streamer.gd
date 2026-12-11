@@ -171,8 +171,23 @@ func _make_meshes() -> void:
 	crown.height = 1.7
 	crown.radial_segments = 8
 	crown.rings = 5
-	for c in [[Vector3(0, 4.6, 0), 2.3], [Vector3(0.9, 3.9, 0.4), 1.7], [Vector3(-0.8, 4.0, -0.5), 1.8], [Vector3(0.1, 5.6, 0.2), 1.5]]:
-		st.append_from(crown, 0, Transform3D(Basis().scaled(Vector3.ONE * float(c[1])), c[0]))
+	# Branches poking into the crown.
+	var branch := CylinderMesh.new()
+	branch.top_radius = 0.05
+	branch.bottom_radius = 0.1
+	branch.height = 1.8
+	branch.radial_segments = 4
+	branch.rings = 1
+	for bb in [[0.7, 0.0], [-0.6, 2.1], [0.5, 4.0]]:
+		var bbasis := Basis(Vector3.UP, float(bb[1])) * Basis(Vector3.FORWARD, float(bb[0]))
+		st.append_from(branch, 0, Transform3D(bbasis, Vector3(0, 3.4, 0) + bbasis * Vector3(0, 0.8, 0)))
+	# Leaf clumps: darker low and inside, lighter on top where the sky hits.
+	for c in [[Vector3(0, 4.5, 0), 2.2, 0.72], [Vector3(1.1, 3.9, 0.5), 1.6, 0.8], [Vector3(-1.0, 4.0, -0.6), 1.7, 0.78],
+			[Vector3(0.3, 4.2, -1.1), 1.5, 0.82], [Vector3(-0.5, 4.1, 1.0), 1.5, 0.8],
+			[Vector3(0.5, 5.4, 0.3), 1.6, 1.0], [Vector3(-0.4, 5.7, -0.3), 1.3, 1.08], [Vector3(0.1, 6.3, 0.1), 1.0, 1.15]]:
+		var k: float = c[2]
+		st.set_color(Color(k, k, k))
+		st.append_from(crown, 0, Transform3D(Basis(Vector3.UP, float(c[1]) * 2.0) * Basis.from_scale(Vector3.ONE * float(c[1])), c[0]))
 	st.generate_normals()
 	var tree := st.commit()
 	var tm := StandardMaterial3D.new()
@@ -180,6 +195,43 @@ func _make_meshes() -> void:
 	tm.roughness = 0.9
 	tree.surface_set_material(0, tm)
 	_meshes.tree = tree
+	# Birch: pale thin trunk, narrow airy crown.
+	var st2 := SurfaceTool.new()
+	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk2 := CylinderMesh.new()
+	trunk2.top_radius = 0.06
+	trunk2.bottom_radius = 0.14
+	trunk2.height = 6.5
+	trunk2.radial_segments = 5
+	trunk2.rings = 1
+	st2.set_color(Color(0.75, 0.72, 0.66))
+	st2.append_from(trunk2, 0, Transform3D(Basis(), Vector3(0, 3.25, 0)))
+	for c in [[Vector3(0, 4.2, 0), Vector3(1.4, 1.6, 1.4), 0.75], [Vector3(0.2, 5.4, 0.1), Vector3(1.2, 1.8, 1.2), 0.9], [Vector3(-0.1, 6.6, 0), Vector3(0.9, 1.6, 0.9), 1.1]]:
+		var k2: float = c[2]
+		st2.set_color(Color(k2 * 1.15, k2 * 1.1, k2 * 0.7))
+		st2.append_from(crown, 0, Transform3D(Basis.from_scale(c[1]), c[0]))
+	st2.generate_normals()
+	var birch := st2.commit()
+	birch.surface_set_material(0, tm)
+	_meshes.birch = birch
+	# Shrub / hedge clump: three squashed low-poly blobs.
+	var bs := SurfaceTool.new()
+	bs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blob := SphereMesh.new()
+	blob.radius = 0.5
+	blob.height = 0.8
+	blob.radial_segments = 7
+	blob.rings = 4
+	bs.set_color(Color(1, 1, 1))
+	for c in [[Vector3(0, 0.45, 0), Vector3(1.6, 1.1, 1.3)], [Vector3(0.45, 0.35, 0.25), Vector3(1.1, 0.9, 1.0)], [Vector3(-0.4, 0.38, -0.2), Vector3(1.2, 0.95, 1.1)]]:
+		bs.append_from(blob, 0, Transform3D(Basis.from_scale(c[1]), c[0]))
+	bs.generate_normals()
+	var bush := bs.commit()
+	var bmat := StandardMaterial3D.new()
+	bmat.vertex_color_use_as_albedo = true
+	bmat.roughness = 0.95
+	bush.surface_set_material(0, bmat)
+	_meshes.bush = bush
 	# Glasgow lamp standard: tall grey pole with a flat head on an outreach arm.
 	var pole := BoxMesh.new()
 	pole.size = Vector3(0.16, 8.0, 0.16)
@@ -568,6 +620,7 @@ func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
 	var faces := PackedVector3Array()   # collision, tile-relative
 	var chimneys: Array = []
 	var facade: Array = []   # [centre, size, colour, yaw] drainpipes, dishes, vents
+	var footprints: Array = []   # world-space outer rings
 	for bd in blds:
 		var b: Dictionary = bd
 		var h: float = float(b.h) * 0.1
@@ -649,6 +702,24 @@ func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
 				if rr > 0.7:
 					facade.append([Vector3(cen.x - 2.5, h + 0.45, cen.y + 2.0), Vector3(1.0, 0.9, 1.8), plant, rr * TAU + 0.6])
 					facade.append([Vector3(cen.x - 2.5, h + 2.0, cen.y + 2.0), Vector3(0.08, 2.4, 0.08), Color(0.3, 0.3, 0.3), 0.0])
+		# Collision lid at eaves height, so nothing can be dropped or spawned inside,
+		# and the footprint for the "am I inside a building?" check.
+		var lt := 0
+		while lt + 2 < tris.size():
+			var la := all_pts[int(tris[lt])]
+			var lb := all_pts[int(tris[lt + 1])]
+			var lc := all_pts[int(tris[lt + 2])]
+			faces.append_array([Vector3(la.x, h, la.y), Vector3(lb.x, h, lb.y), Vector3(lc.x, h, lc.y)])
+			lt += 3
+		if rings.size() > 0:
+			var n_out: int = rings[0]
+			var fp := PackedVector2Array()
+			for k in n_out:
+				fp.append(all_pts[k] + Vector2(origin.x, origin.z))
+			var bb := Rect2(fp[0], Vector2.ZERO)
+			for v2 in fp:
+				bb = bb.expand(v2)
+			footprints.append([bb, fp])
 		var roof_col := col if inset <= 0.0 else Color(0.2, 0.21, 0.24, 0.35)
 		# Roof top.
 		var t := 0
@@ -687,6 +758,7 @@ func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
 	if mi:
 		mi.visibility_range_end = 0.0
 	rec["bfaces"] = faces
+	rec["footprints"] = footprints
 	rec["chimneys"] = chimneys
 	rec["facade"] = facade
 
@@ -800,11 +872,39 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 			var s: float = float(tr[i + 2]) * 0.01
 			var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.85, 1.2), s))
 			mm_x.append(Transform3D(basis, p))
-			var leaf := Color(0.16, 0.27, 0.1).lerp(Color(0.27, 0.33, 0.13), _rng.randf())
+			var leaf := Color(0.24, 0.37, 0.13).lerp(Color(0.38, 0.45, 0.17), _rng.randf())
 			mm_c.append(leaf)
 			_add_box_shape(rec, origin + p + Vector3(0, 1.5, 0), Vector3(0.25, 1.5, 0.25), 0.0)
 			i += 3
-		_add_multimesh(rec, origin, _meshes.tree, mm_x, mm_c, 300.0, true)
+		var bx_x: Array = []
+		var bx_c: Array = []
+		var keep_x: Array = []
+		var keep_c: Array = []
+		for ti in mm_x.size():
+			if hash(Vector2i(int((mm_x[ti] as Transform3D).origin.x * 10.0), int((mm_x[ti] as Transform3D).origin.z * 10.0))) % 4 == 0:
+				bx_x.append(mm_x[ti])
+				bx_c.append(mm_c[ti])
+			else:
+				keep_x.append(mm_x[ti])
+				keep_c.append(mm_c[ti])
+		_add_multimesh(rec, origin, _meshes.tree, keep_x, keep_c, 300.0, true)
+		_add_multimesh(rec, origin, _meshes.birch, bx_x, bx_c, 260.0, true)
+	# Shrubs and garden hedges (no collision: Mick can barge through).
+	if d.has("bush"):
+		var bu: Array = d.bush
+		var bx: Array = []
+		var bc: Array = []
+		var i := 0
+		while i + 2 < bu.size():
+			var p := Vector3(bu[i] * 0.1, 0, bu[i + 1] * 0.1)
+			var s: float = float(bu[i + 2]) * 0.01
+			bx.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * _rng.randf_range(0.7, 1.1), s)), p))
+			var leaf := Color(0.12, 0.22, 0.08).lerp(Color(0.24, 0.33, 0.12), _rng.randf())
+			if _rng.randf() < 0.08:
+				leaf = Color(0.5, 0.42, 0.12)   # whin / gorse going yellow
+			bc.append(leaf)
+			i += 3
+		_add_multimesh(rec, origin, _meshes.bush, bx, bc, 170.0, false)
 	# Street lamps.
 	if d.has("lamps"):
 		var lp: Array = d.lamps
@@ -1259,6 +1359,23 @@ func _add_box_shape(rec: Dictionary, world_center: Vector3, half: Vector3, yaw: 
 # Finding safe places to stand (spawns, respawns, getting out of the river)
 # =============================================================================
 ## Nearest point to `p` with solid ground and nothing in the way. Loads tiles there first.
+## True if p (x/z) is inside a building's outline (walled-in back courts count).
+func inside_building(p: Vector3) -> bool:
+	var key := Vector2i(floori(p.x / TILE), floori(p.z / TILE))
+	var q := Vector2(p.x, p.z)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var rec = tiles.get(key + Vector2i(dx, dz))
+			if rec == null:
+				continue
+			for fp in (rec as Dictionary).get("footprints", []):
+				if not (fp[0] as Rect2).has_point(q):
+					continue
+				if Geometry2D.is_point_in_polygon(q, fp[1]):
+					return true
+	return false
+
+
 func find_open_spot(p: Vector3, clearance := 0.8, max_radius := 60.0) -> Vector3:
 	load_around(p)
 	var space := get_world_3d().direct_space_state
@@ -1273,9 +1390,11 @@ func find_open_spot(p: Vector3, clearance := 0.8, max_radius := 60.0) -> Vector3
 		for k in steps:
 			var ang := TAU * k / steps
 			var c := p + Vector3(cos(ang), 0, sin(ang)) * r
-			var ray := PhysicsRayQueryParameters3D.create(Vector3(c.x, 30.0, c.z), Vector3(c.x, -3.0, c.z), 1)
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(c.x, 400.0, c.z), Vector3(c.x, -3.0, c.z), 1)
 			var hit := space.intersect_ray(ray)
 			if hit.is_empty() or hit.position.y > 0.3 or hit.position.y < -0.3:
+				continue
+			if inside_building(c):
 				continue
 			q.transform = Transform3D(Basis(), Vector3(c.x, clearance + 0.15, c.z))
 			if space.intersect_shape(q, 1).is_empty():

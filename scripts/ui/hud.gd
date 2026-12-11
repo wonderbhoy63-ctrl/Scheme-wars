@@ -225,7 +225,7 @@ func _build_loading() -> void:
 		"Tip: Ye can steal a bus. Naebody will notice, it's still late.",
 		"Tip: The cone on the Duke's heid is sacred. Act accordingly.",
 		"Tip: Match days: green and white in the East End, mind yer scarf.",
-		"Tip: Press TALK at yer close (77 Beardmore Place) tae save and change.",
+		"Tip: Press TALK at yer close (Deepest Darkest Dalmuir) tae save and change.",
 	]
 	var tip := _label(tips[randi() % tips.size()], _ls(22, Color(1.0, 0.95, 0.85), 4), _loading)
 	_wide(tip, 1.0, -84.0, -54.0)
@@ -441,7 +441,7 @@ func _build_pause_menu() -> void:
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 12)
 	scroll.add_child(grid)
-	var items := ["resume", "graphics", "fps", "steer", "hand", "bsize", "opacity", "profanity", "voices", "subs", "weather", "time", "help", "quit"]
+	var items := ["resume", "graphics", "fps", "steer", "hand", "bsize", "opacity", "profanity", "voices", "subs", "weather", "time", "stuck", "help", "quit"]
 	for id in items:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(0, 64)
@@ -484,6 +484,7 @@ func _refresh_menu() -> void:
 	_pause_buttons.subs.text = "Subtitles: %s" % ("On" if s.subtitles else "Off")
 	_pause_buttons.weather.text = "Weather: %s" % (str(w.state).capitalize() if w else "-")
 	_pause_buttons.time.text = "Skip 3 hours (now %s)" % Game.clock_text()
+	_pause_buttons.stuck.text = "Ah'm stuck! (move me oot)"
 	_pause_buttons.help.text = "Controls help"
 	_pause_buttons.quit.text = "Quit game"
 
@@ -524,6 +525,9 @@ func _on_menu(id: String) -> void:
 				Game.weather.cycle()
 		"time":
 			Game.skip_hours(3.0)
+		"stuck":
+			if Game.player:
+				Game.player.unstick(true)
 		"help":
 			if Game.using_gamepad:
 				notify("CONTROLLER - Left stick: move/steer.  Right stick: camera.  A: jump.  Click left stick: run.  Y: enter/exit car.  RT: gas.  LT: brake/reverse.  B: handbrake.  Click right stick: horn.  Start: pause.", 10.0)

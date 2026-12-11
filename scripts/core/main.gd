@@ -92,6 +92,8 @@ func _ready() -> void:
 	traffic.name = "Traffic"
 	add_child(traffic)
 	add_child(Gulls.new())
+	add_child(Pigeons.new())
+	add_child(StreetLife.new())
 	var peds := PedManager.new()
 	peds.name = "Peds"
 	add_child(peds)
@@ -110,7 +112,7 @@ func _ready() -> void:
 			await get_tree().process_frame
 			hud.hide_loading()
 			Events.district_changed.emit("Dalmuir")
-			hud.notify("Welcome back, Mick.\n77 Beardmore Place", 4.0)
+			hud.notify("Welcome back, Mick.\nDeepest Darkest Dalmuir", 4.0)
 			Events.objective_changed.emit("Free roam. Green M on the map: next story mission. Blue S: specials. HOME at yer close saves.")
 			offer_haste_ye_back()
 			return
@@ -118,10 +120,10 @@ func _ready() -> void:
 	_opening_scene(hud)
 
 
-## A wee sign and a lit door at 77 Beardmore Place so you can find it.
+## A wee sign and a lit door at Mick's close in Deepest Darkest Dalmuir so you can find it.
 func _build_home_door(p: Vector3) -> void:
 	var lbl := Label3D.new()
-	lbl.text = "77 BEARDMORE PLACE\n(Mick's close)"
+	lbl.text = "DEEPEST DARKEST DALMUIR\n(Mick's close)"
 	lbl.font_size = 48
 	lbl.pixel_size = 0.006
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED

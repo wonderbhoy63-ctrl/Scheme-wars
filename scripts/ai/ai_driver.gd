@@ -244,7 +244,7 @@ func _hop_forward() -> void:
 	var p := path[j]
 	var nxt := path[mini(j + 1, path.size() - 1)]
 	vehicle.global_position = Vector3(p.x, 0.4, p.z)
-	if nxt.distance_to(p) > 0.5:
+	if Vector2(nxt.x - p.x, nxt.z - p.z).length() > 0.5:
 		vehicle.look_at(Vector3(nxt.x, 0.4, nxt.z), Vector3.UP)
 	vehicle.speed = 0.0
 	idx = j

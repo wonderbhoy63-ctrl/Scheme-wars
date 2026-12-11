@@ -216,7 +216,7 @@ func skip() -> void:
 		var end := path[path.size() - 1]
 		var before := path[maxi(0, path.size() - 2)]
 		cab.global_position = Vector3(end.x, 0.4, end.z)
-		if before.distance_to(end) > 0.5:
+		if Vector2(before.x - end.x, before.z - end.z).length() > 0.5:
 			cab.look_at(Vector3(end.x, 0.4, end.z) * 2.0 - Vector3(before.x, 0.4, before.z), Vector3.UP)
 		cab.speed = 0.0
 		Game.player.global_position = cab.global_position

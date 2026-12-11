@@ -1,6 +1,6 @@
 class_name Wardrobe
 extends RefCounted
-## Mick's clothes. Change for free at home (77 Beardmore Place) or buy new
+## Mick's clothes. Change for free at home (Deepest Darkest Dalmuir) or buy new
 ## gear in the clothes shops (JB Sports, Sporty Indirect, Primate and the
 ## charity shops). Changing while the polis are looking for you (stars
 ## flashing) loses the description: see WantedSystem.change_clothes().

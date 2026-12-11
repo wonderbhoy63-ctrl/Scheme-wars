@@ -1,6 +1,6 @@
 class_name SaveGame
 extends RefCounted
-## One JSON save in user://save.json. Saved at home (77 Beardmore Place),
+## One JSON save in user://save.json. Saved at home (Deepest Darkest Dalmuir),
 ## when you sleep, and after missions. Loaded automatically on start.
 ## to_dict()/from_dict() are pure so tests can check the round trip.
 

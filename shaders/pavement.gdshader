@@ -48,8 +48,10 @@ void fragment() {
 		float gn = noise(w.xz * 0.45) * 0.6 + noise(w.xz * 2.2) * 0.4;
 		vec3 grass = mix(vec3(0.17, 0.25, 0.1), vec3(0.27, 0.34, 0.15), gn);
 		grass = mix(grass, vec3(0.3, 0.26, 0.2), smoothstep(0.6, 0.75, noise(w.xz * 0.2 + 3.0)) * 0.8);
-		float t_w = 1.0 - smoothstep(0.38, 0.42, zone);
-		float g_w = smoothstep(0.48, 0.52, zone);
+		// Mostly paving now (open land is real grass from the map pass), with
+		// soft-edged tarmac yards and the odd worn verge.
+		float t_w = (1.0 - smoothstep(0.3, 0.4, zone)) * 0.95;
+		float g_w = smoothstep(0.66, 0.78, zone) * 0.85;
 		c = mix(c, tar, t_w);
 		c = mix(c, grass, g_w);
 		rough = mix(mix(0.9, 0.8, t_w), 0.95, g_w);

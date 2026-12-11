@@ -62,6 +62,10 @@ func _physics_process(dt: float) -> void:
 	_interact_cd -= dt
 	if dead:
 		return
+	_stuck_check -= dt
+	if _stuck_check <= 0.0:
+		_stuck_check = 1.0
+		_watch_stuck()
 	if Game.in_cutscene:
 		velocity.x = 0.0
 		velocity.z = 0.0
@@ -442,9 +446,56 @@ func _drive(_dt: float) -> void:
 		_fished_out()
 
 
-## 77 Beardmore Place: the close door. Save, change, kip.
+var _stuck_check := 1.0
+var _inside_count := 0
+
+
+## Safety net: if Mick ends up inside a building's walls (or a walled-in back
+## court), shove him back out to the nearest bit of street.
+func _watch_stuck() -> void:
+	if Game.city == null or vehicle != null or riding or Game.in_cutscene:
+		_inside_count = 0
+		return
+	if global_position.y < -0.6 and _under_ground():
+		# Pushed down through the pavement (it happens): straight back up.
+		unstick(false)
+		return
+	if global_position.y < 3.0 and Game.city.inside_building(global_position):
+		_inside_count += 1
+		if _inside_count >= 2:
+			unstick(false)
+	else:
+		_inside_count = 0
+
+
+## Is there solid ground right above Mick's head (so he's under the street, not in the river)?
+func _under_ground() -> bool:
+	var p := global_position
+	var ray := PhysicsRayQueryParameters3D.create(p, Vector3(p.x, 0.6, p.z), 1)
+	ray.hit_back_faces = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return not hit.is_empty() and absf(float(hit.position.y)) < 0.35
+
+
+func unstick(from_menu: bool) -> void:
+	if vehicle != null:
+		exit_vehicle()
+		if vehicle != null:
+			return
+	var p: Vector3 = Game.city.find_open_spot(global_position, 0.6, 80.0)
+	if p.distance_to(global_position) < 0.3 and from_menu:
+		# Already somewhere open: nudge along the nearest road instead.
+		p = Game.city.find_open_spot(global_position + global_basis.z * 6.0, 0.6, 80.0)
+	global_position = p + Vector3(0, 0.3, 0)
+	velocity = Vector3.ZERO
+	swimming = false
+	_inside_count = 0
+	Events.notify.emit("Ye were stuck. Shoved ye back oot ontae the street." if not from_menu else "Right, ye're oot.", 2.5)
+
+
+## Mick's close in Deepest Darkest Dalmuir: the close door. Save, change, kip.
 func home_menu() -> void:
-	Game.hud.ask("77 Beardmore Place", ["Change clothes", "Save the game", "Get yer heid doon (sleep 8 hours)", "Leave"], _on_home_choice, 60.0)
+	Game.hud.ask("Deepest Darkest Dalmuir", ["Change clothes", "Save the game", "Get yer heid doon (sleep 8 hours)", "Leave"], _on_home_choice, 60.0)
 
 
 func _on_home_choice(i: int) -> void:

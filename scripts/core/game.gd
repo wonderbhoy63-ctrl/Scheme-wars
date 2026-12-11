@@ -146,7 +146,7 @@ const WEEKDAYS := ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thur
 
 
 func weekday_name() -> String:
-	return WEEKDAYS[posmod(day, 7)]
+	return Football.weekday_name(day)
 
 
 ## Mick wears his Clovers scarf from morning till late on match days only.

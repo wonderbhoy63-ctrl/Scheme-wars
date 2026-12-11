@@ -230,6 +230,12 @@ func _make_sounds() -> void:
 		splash[i] += sin(TAU * (220.0 - t * 160.0) * t) * exp(-t * 9.0) * 0.25
 	sfx["splash"] = _wav(_normalise(splash))
 	sfx["thud"] = _wav(_normalise(_noise(0.25, 0.08, 18.0)))
+	# Pigeons taking off: a rapid clatter of wingbeats.
+	var flap := _noise(0.9, 0.35, 2.5)
+	for i in flap.size():
+		var tt := float(i) / RATE
+		flap[i] *= 0.35 + 0.65 * absf(sin(tt * TAU * 9.0 + sin(tt * 3.0)))
+	sfx["flap"] = _wav(_normalise(flap, 0.5))
 	sfx["step"] = _wav(_normalise(_noise(0.09, 0.3, 45.0), 0.5))
 	sfx["step_wet"] = _wav(_normalise(_noise(0.14, 0.7, 30.0), 0.5))
 	# Car door: a click, then a thump.
