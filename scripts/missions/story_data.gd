@@ -123,7 +123,7 @@ const MISSIONS := {
 			{"wait": 2.0},
 			{"teleport": "near:home:4:4"},
 			{"time_of_day": 14.0},
-			{"say": [["", "The wake. Sandwiches. Everybody in black."], ["MAW", "He'd have hated this. No' enough pies."], ["DA (NOTE)", "If anything happens tae me, it wisnae the supper. Well. Maybe a wee bit the supper."], ["DA (NOTE)", "They've had their money, son. Don't let them tell ye different."], ["JOLENE", "Then let's go an' get it back."]]},
+			{"say": [["", "The wake. Sandwiches. Everybody in black."], ["MAW", "He'd have hated this. No' enough pies."], ["DA (NOTE)", "If anything happens tae me, it wisnae the supper. Well. Maybe a wee bit the supper."], ["DA (NOTE)", "They've had their money, son. Don't let them tell ye different."], ["MAW", "Then go an' get it back, son."]]},
 			{"outfit": "suit"},
 		],
 	},
@@ -152,14 +152,16 @@ const MISSIONS := {
 	# ------------------------------------------------------------------ Merged: Amy
 	"cathouse": {
 		"title": "Gie's Peace", "start": "near:central_station:-120:-160", "reward": 100,
-		"blurb": "A night at the Cathouse with Amy, Jolene and Stevie. Don't spill the pints.",
+		"blurb": "A night at the Cathouse with Amy (and Stevie, uninvited). Don't spill the pints.",
 		"steps": [
 			{"title": "GIE'S PEACE"},
 			{"time_of_day": 22.0},
 			{"spawn": "amy", "kind": "goth", "name": "AMY", "look": AMY, "at": "near:mick:2:3", "face_mick": true},
 			{"say": [["AMY", "Ye're buyin'. Four pints. Doon the big stairs. Don't spill a drop."], ["MICK", "I've carried a sausage supper through a derby crowd. I can handle stairs."], ["AMY", "Prove it."]]},
 			{"pint": 4, "obj": "Carry the pints doon the Cathouse stairs (tilt or stick to balance)"},
-			{"say": [["AMY", "No' a drop. I'm impressed. Jolene, he's a keeper."], ["JOLENE", "He's a liability, Amy. But he's MY liability."], ["STEVIE", "See, that's what they WANT ye tae think."]]},
+			{"say": [["AMY", "No' a drop. Ah'm impressed. Ye might be a keeper, Mick Reid."], ["MICK", "Might?"], ["AMY", "Don't push it."], ["STEVIE", "See, that's what they WANT ye tae think."]]},
+			{"fade": "Later..."},
+			{"say": [["AMY", "That wis... fine."], ["MICK", "FINE?"], ["AMY", "Fine's good fae a goth, Mick. Fine's practically a sonnet."]]},
 			{"behaviour": 3},
 		],
 	},

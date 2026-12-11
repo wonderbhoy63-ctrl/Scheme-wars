@@ -15,7 +15,7 @@ for example `scripts/world/city_data.gd` and `scripts/vehicles/vehicle_data.gd`.
 ## Protagonist
 **Mick Reid**, late 20s, bearded ex-courier from Dalmuir, Clydebank, and a die-hard Glasgow Clovers fan (green and white hoops, never without his scarf). His da Rab,
 a black-cab driver, "owes" the Moran firm £60,000, and Big Tam Moran has passed the debt to Mick.
-His Mrs, Jolene, sells pictures of her hairy toes online; his maw Senga is a school dinner lady;
+His maw Senga is a school dinner lady;
 his wee sister Shannon is the leverage. Rab dies at the wheel of his cab after a sausage supper, midway through the story.
 
 ## Story

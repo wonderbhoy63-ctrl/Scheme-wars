@@ -123,6 +123,12 @@ func _step(st: Dictionary) -> void:
 		await Cutscene.play(Game.main, _resolve_shots(st.cut))
 	elif st.has("wait"):
 		await get_tree().create_timer(float(st.wait)).timeout
+	elif st.has("fade"):
+		# Fade to black with a caption (the polite way to skip a bit).
+		hud.fade(1.2)
+		await get_tree().create_timer(1.3).timeout
+		hud.notify(str(st.fade), 1.4)
+		await get_tree().create_timer(1.5).timeout
 	elif st.has("spawn"):
 		_spawn(st)
 	elif st.has("car"):
@@ -499,7 +505,7 @@ func _ending() -> void:
 		lines = [["", "Kerr goes doon. Tam goes doon. Mick does eighteen month."], ["", "Shannon visits every week an' reads him her essays."], ["", "Da's old cab is waitin' at the gate. Shannon's drivin'. Meter runnin', for a laugh."], ["MICK", "Best day o' my life, that. Lasted aboot eleven minutes."]]
 		Game.flags["ending"] = "papers"
 	else:
-		lines = [["", "Mick takes Tam's stash an' drives aff. Shannon refuses tae come."], ["JOLENE", "My toes don't do sun, Michael."], ["", "A beach in Spain. Sunburnt tae a crisp. The Clovers on a pub telly. They lose 4-0."], ["MICK", "Aye. Sounds aboot right."]]
+		lines = [["", "Mick takes Tam's stash an' drives aff. Shannon refuses tae come."], ["AMY", "Spain? Ah'm a goth, Mick. Ah'll burst intae flames."], ["", "A beach in Spain. Sunburnt tae a crisp. The Clovers on a pub telly. They lose 4-0."], ["MICK", "Aye. Sounds aboot right."]]
 		Game.flags["ending"] = "money"
 	for l in lines:
 		Game.hud.say(l[0], l[1], 4.0)

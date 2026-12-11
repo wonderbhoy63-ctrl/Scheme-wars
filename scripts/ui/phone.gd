@@ -74,9 +74,9 @@ const CALLS := {
 		[["MA", "Ah've made a big pot o' soup. Ye're gettin' some whether ye like it or no'."], ["MICK", "Ah'm no' even hungry, Maw."], ["MA", "Ah didnae ask if ye were hungry."]],
 		[["MA", "The weans at the school were animals the day. One o' them threw a fish finger at me."], ["MICK", "Did ye throw it back?"], ["MA", "Ah'm a professional, Michael. Ah ate it."]],
 	],
-	"Jolene": [
-		[["JOLENE", "Babe, ma toes are trendin'. TRENDIN'."], ["MICK", "Brilliant. Can we no' talk aboot yer toes?"], ["JOLENE", "They're payin' the leccy, so naw."]],
-		[["JOLENE", "Get milk. And bread. And they wee cakes."], ["MICK", "Which wee cakes?"], ["JOLENE", "Ye know fine which wee cakes."]],
+	"Amy": [
+		[["AMY", "Mick. Necropolis this Sunday? Bring the good crisps."], ["MICK", "A graveyard date. Romantic."], ["AMY", "The deid are better company than your pals."]],
+		[["AMY", "Ah'm dyein' ma hair again. Black."], ["MICK", "It's already black."], ["AMY", "Blacker, Mick. Keep up."]],
 	],
 	"Tam": [
 		[["TAM", "Mick, ma boy. Ah might have a wee job for ye. Cannae talk on the phone."], ["MICK", "Then how come ye phoned?"], ["TAM", "Tae tell ye ah cannae talk on the phone."]],
@@ -127,7 +127,6 @@ func _ready() -> void:
 	visible = false
 	# Opening texts.
 	text("Maw", "Don't forget ye're comin' for yer tea on Sunday. Love Maw x", [["Aye, nae bother Maw x", "Good boy. Bring a dessert. A NICE one."], ["Might be workin'", "Ye'll be workin' a skelped arse if ye don't turn up."]], false)
-	text("Jolene", "Toes did £40 the day. Get milk.", [["Ye're a legend", "I know x"], ["Whose toes?", "MINE ya rocket"]], false)
 	text("Tam", "Gies a bell when ye're free. Got a wee job.", [], false)
 	text("Thomas", "Michael, your bins are out on the wrong day again. Regards, Thomas (across the landing).", [["It's MICK", "Noted, Michael."], ["Flag him off", "That was uncalled for, Michael."]], false)
 	text("Brassic Bank", "Your balance is £420.00. Treat yourself responsibly.", [], false)

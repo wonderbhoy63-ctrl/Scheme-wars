@@ -8,7 +8,8 @@ extends Node
 ## speaker -> [pitch (0-2), rate (1 = normal), voice slot]
 const PROFILES := {
 	"MICK": [0.82, 1.05, 0],
-	"JOLENE": [1.35, 1.12, 1],
+	"JIM": [0.95, 1.15, 3],
+	"REPORTER": [1.2, 1.05, 4],
 	"DA": [0.62, 0.92, 2],
 	"MA": [1.18, 1.18, 3],
 	"SHANNON": [1.45, 1.2, 1],

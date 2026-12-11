@@ -16,6 +16,7 @@ var _blip: Dictionary = {}
 var _drop: Vector3
 var _door: Vector3
 var _man: NPC = null
+var _jim: NPC = null
 
 
 static func start(p_main: Node) -> HasteYeBack:
@@ -65,7 +66,7 @@ func _run() -> void:
 		{"from": mick + f * 2.2 + up * 1.7, "to": mick + f * 1.8 + up * 1.65, "look": mick + up * 1.6, "dur": 4.0, "fov": 45.0,
 		 "lines": [["TEXT – STEVIE", "AMSTERDAM. CLOVERS AWAY. FLIGHT'S AT SIX. WHERE ARE YE"], ["MICK", "Six? It's... aw naw."]]},
 		{"from": mick + f * 2.0 + up * 1.7, "to": mick + f * 1.6 + up * 1.7, "look": mick + up * 1.6, "dur": 4.0, "fov": 45.0,
-		 "lines": [["TEXT – JOLENE", "Passport's in the bread bin. Bring me back cheese. NOT the smelly one."], ["MICK", "Bread bin. Course it is."]]},
+		 "lines": [["TEXT – MAW", "Yer passport's in the bread bin. Bring me back cheese. NOT the smelly one."], ["MICK", "Bread bin. Course it is."]]},
 	])
 	_set_blip(_drop, "A")
 	hud.say("MICK", "Paisley. Airport. Five minutes. Easy. Ish.", 3.5)
@@ -111,6 +112,7 @@ func _arrived() -> void:
 	await get_tree().create_timer(3.2).timeout
 	Game.add_cash(-20)
 	hud.notify("-£20\nHe charged ye for the sambuca", 2.5)
+	await _jim_scene()
 	_set_blip(_door, "A")
 	Events.objective_changed.emit("Get through the departures doors")
 	_stage = "door"
@@ -119,6 +121,32 @@ func _arrived() -> void:
 	door_marker.queue_free()
 	_clear_blip()
 	_finale()
+
+
+## Jim: a bystander in a fleece who did nothing, and tells the telly he did everything.
+func _jim_scene() -> void:
+	var hud = Game.hud
+	var spot: Vector3 = _man.global_position + Vector3(3.0, 0, -2.0)
+	_jim = NPC.new()
+	_jim.setup(Color(0.15, 0.2, 0.45), Color(0.25, 0.25, 0.28), "JIM")
+	main.add_child(_jim)
+	_jim.global_position = spot
+	_jim.look_at(Game.player.global_position, Vector3.UP)
+	var cam := spot + Vector3(-2.5, 0, 2.0)
+	await Cutscene.play(main, [
+		{"from": cam + Vector3(0, 1.7, 3.5), "to": cam + Vector3(0.5, 1.6, 2.5), "look": spot + Vector3.UP * 1.5, "dur": 4.5,
+		 "caption": "STV CLYDESIDE – LIVE",
+		 "lines": [["REPORTER", "Dramatic scenes at Glasgow Airport. With me is the hero of the hour."], ["JIM", "Aye, that wis me. Jim. I seen the flames, an' I just... reacted."]]},
+		{"from": cam + Vector3(1.5, 1.6, 2.5), "to": cam + Vector3(1.8, 1.6, 2.0), "look": spot + Vector3.UP * 1.5, "dur": 5.0,
+		 "lines": [["JIM", "Put him oot wi' ma bare hands. Didnae even think aboot it. That's Glasgow, by the way."], ["REPORTER", "And did you know the man?"], ["JIM", "Naw. But I'd dae it again. For anybody. That's who I am."]]},
+		{"from": spot + Vector3(-5, 2.2, -4), "to": spot + Vector3(-4, 2.0, -3), "look": Game.player.global_position + Vector3.UP * 1.4, "dur": 4.5,
+		 "lines": [["MICK", "Ye were stood at the Costa wi' a flat white, Jim."], ["JIM", "Aye, an' I nearly dropped it. That's how brave I wis."], ["MICK", "Ah've no' got time for this. Ah've a plane tae catch."]]},
+	])
+	if Game.phone:
+		Game.phone.post("@STVClydeside", "HERO JIM puts out burning stag at Glasgow Airport with his BARE HANDS")
+		Game.phone.post("@ClydebankChat", "That's no' Jim. Watch the video. Jim's at the Costa. The bearded guy decks him. #NotJim")
+		Game.phone.post("@JimHero1", "Humbled by all the support. DMs open for interviews.")
+	hud.notify("Jim's tryin' tae take the credit.\nThe internet's no' havin' it.", 3.0)
 
 
 func _finale() -> void:
@@ -153,7 +181,7 @@ func _finale() -> void:
 		 "lines": [["CAPTAIN", "Ladies and gentlemen, due to fog in Amsterdam we'll be diverting to... Prestwick."]]},
 		{"from": mid + side * 60.0 + dir * 300.0 + up * 40.0, "to": mid + side * 60.0 + dir * 300.0 + up * 42.0,
 		 "look": mid + dir * 700.0 + up * 150.0, "dur": 4.0,
-		 "lines": [["MICK", "...Prestwick."], ["TEXT – STEVIE", "where are ye. we've got a canal boat. its on fire"]]},
+		 "lines": [["MICK", "...Prestwick."], ["TEXT – AMY", "Jim's on the news sayin he saved a man. Ye're in the background punchin him. Ye're trendin x"]]},
 	])
 	plane.queue_free()
 	Game.add_cash(200)
@@ -170,6 +198,8 @@ func _fail(why: String) -> void:
 	Events.objective_changed.emit("Free roam. Walk into the green marker to try 'Haste Ye Back' again.")
 	if is_instance_valid(_man):
 		_man.queue_free()
+	if is_instance_valid(_jim):
+		_jim.queue_free()
 	if main.has_method("offer_haste_ye_back"):
 		main.offer_haste_ye_back()
 	queue_free()

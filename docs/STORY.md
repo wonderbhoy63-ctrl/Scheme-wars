@@ -17,8 +17,7 @@ rebuilt, and a man who's not as hard as he thinks he is.
 
 | Character | Who they are | How they talk |
 |---|---|---|
-| **Mick Reid** (29) | Bearded ex-courier from Clydebank. Glasgow Clovers daft (hooped scarf on match days only). Diehard indyref Yes man: Saltire in the window, "45%" on his phone case, still raging about 2014. Hates being called "Michael". Sharp, lazy, loyal, a terrible liar. Lives with his Mrs in a flat that looks onto the Titan crane. | Deadpan. Says the wrong thing at the worst moment. "That's no' ideal." |
-| **Jolene** (28) | Mick's Mrs. Runs a hugely successful page on "ToeTally Fans", selling pictures of her famously hairy toes. Earns more than the rest of the family put together, and never lets Mick forget it. | "Twelve hunner subscribers, Michael. Whit've *you* got? A scarf." |
+| **Mick Reid** (29) | Bearded ex-courier from Clydebank. Glasgow Clovers daft (hooped scarf on match days only). Diehard indyref Yes man: Saltire in the window, "45%" on his phone case, still raging about 2014. Hates being called "Michael". Sharp, lazy, loyal, a terrible liar. Single, lives alone in a flat that looks onto the Titan crane. Takes after his da: falls for goths, can't cook. | Deadpan. Says the wrong thing at the worst moment. "That's no' ideal." |
 | **Rab Reid** ("Da") | Mick's da. Black-cab driver for Moran Cabs, forty years on the road, knows every street and every shortcut. Bad back, worse jokes, a sausage supper every night. Dies at the wheel in Act 2. | "Clydebank tae the Barras in nine minutes. Don't tell yer maw." |
 | **Senga Reid** ("Maw") | Mick's maw. Dinner lady at the local primary for twenty-six years. Feeds the whole street. Nobody, including Tam Moran, crosses her. | "If ye're gonnae be a numpty, be a numpty wi' a jaicket on. An' take a piece." |
 | **Shannon Reid** (17) | His wee sister. Smarter than everyone. Has an offer from Glasgow Uni and a Saturday job at the Girder factory shop. | "Mick. Naw. Whatever it is, naw." |
@@ -28,7 +27,7 @@ rebuilt, and a man who's not as hard as he thinks he is.
 | **Stevie "Baws" McAllister** | Mick's best pal since primary. Works nights on McMoanagle's, the fish-and-chip boat moored on the canal at Clydebank, has a theory for everything, owes everyone a tenner. | "See, that's what they WANT ye to think." |
 | **Amy** | Goth barmaid at the Merchant City's darkest pub, and from Chapter 4 Mick's partner in crime (playable in the heist). Black hair, leather jacket, tartan troosers. Knows every back door in the city. Black lipstick, wicked laugh, actual degree in architecture. | "I love a fire exit. Very underrated, a fire exit." |
 | **Gordy** | Mick's cousin. Glasgow Sevco fan. Terrible at football banter, great at turning up when he's not needed. | "Three-nil? Aye, but morally it wis a draw." |
-| **Thomas Ashworth** | Mick and Jolene's English neighbour across the landing. Retired geography teacher from Leeds. Grows prize dahlias on the back green, says "ever so", is learning Gaelic on his phone and loves Scotland more than most Scots. Mick flags him off every single morning. Thomas waves back, every single morning, and calls him "Michael" no matter how many times Mick asks him not to. | "Morning, Michael! Madainn mhath! Lovely drizzle today." |
+| **Thomas Ashworth** | Mick's English neighbour across the landing. Retired geography teacher from Leeds. Grows prize dahlias on the back green, says "ever so", is learning Gaelic on his phone and loves Scotland more than most Scots. Mick flags him off every single morning. Thomas waves back, every single morning, and calls him "Michael" no matter how many times Mick asks him not to. | "Morning, Michael! Madainn mhath! Lovely drizzle today." |
 | **The TV Licence Man** | A door-to-door con man in a hi-vis vest, "selling" fake TV licences round Clydebank. | "It's the law, pal. Three hunner, cash. I take Monzo." |
 | **Bankie Young Team** | The local neds: tracksuits, Buckfast-style tonic wine (fictional "St Mungo's Tonic"), mopeds. | "Haw, big man. Gonnae gie's a lend o' yer jaicket. Naw? Aye ye ur." |
 
@@ -42,7 +41,7 @@ rebuilt, and a man who's not as hard as he thinks he is.
 
 ### Act 1: "Ya Dancer" (the good day)
 Derby day. Glasgow Clovers have just battered Glasgow Sevco 3-0. Mick gets a text: his courier
-firm is giving him a full-time contract. Jolene's toes have gone viral. Shannon's uni acceptance
+firm is giving him a full-time contract. Shannon's uni acceptance
 letter arrives. The sun is out. In Glasgow. **It is the best day of Mick's life, and it lasts eleven minutes.**
 
 It starts going wrong at the door: a con man in a hi-vis vest tries to sell Mick a "TV licence"
@@ -66,8 +65,6 @@ Mick works off the debt. Every job starts with something going right and ends wi
 - Tam sends him on a warehouse robbery in Finnieston. The getaway goes perfectly until Deek
   decides to wave at a polis car on the Squinty Bridge.
 - DS Kerr starts turning up everywhere, offering help, cigarettes and "a way out".
-- Jolene finds out. She offers to pay the lot from her toe money. Mick's pride says no.
-  His bank balance says yes. His pride wins, for now.
 - Shannon finds out. She is not impressed. Maw finds out. That's worse.
 
 Then the worst day. Da's last shift before he retires. He treats himself to a sausage supper
@@ -96,11 +93,11 @@ John Brown's shipyard, and a boat chase down the Clyde under the cranes.
 
 **The ending (player's choice):**
 - **"The Papers":** Mick hands the ledger to a journalist. Kerr goes down, Tam goes down,
-  Mick does eighteen months. Shannon visits every week and reads him her essays. Jolene sends
-  toe pictures. He's not allowed them. Da's old cab is waiting at the gate, Shannon driving, meter running for a laugh.
+  Mick does eighteen months. Shannon visits every week and reads him her essays. Amy sends
+  letters in black envelopes. The screws think it's a cult. Da's old cab is waiting at the gate, Shannon driving, meter running for a laugh.
   Final line: *"Best day o' my life, that. Lasted about eleven minutes."*
 - **"The Money":** Mick takes Tam's emergency stash and drives off. Shannon refuses to come.
-  So does Jolene: "My toes don't do sun, Michael."
+  So does Amy: "Spain? Ah'm a goth, Mick. Ah'll burst intae flames."
   Last shot: Mick alone on a beach in Spain, sunburnt to a crisp, watching the Clovers on a pub
   telly. They lose 4-0. *"Aye. Sounds about right."*
 
@@ -149,12 +146,12 @@ The `scripts/missions/cutscene.gd` player runs these shot lists; the opening sce
 ### Chapter 1: "Clyde Built" (tutorial: the TV licence man, then a stolen van chase through the West End)
 | # | Camera | Action | Dialogue |
 |---|---|---|---|
-| 0a | The flat's kitchen, morning. Jolene photographing her feet on the table. | Mick eating a roll. | **JOLENE:** Don't look at the toes, Michael, they're *working*. |
+| 0a | The flat's kitchen, morning. Washing-up piled to the ceiling. | Mick eating a roll over the sink. | **MICK:** Plates are a scam anyway. |
 | 0b | The front door. A man in a hi-vis vest with a clipboard. | | **TV LICENCE MAN:** Afternoon, sir. TV Licensing. Ye're due three hunner. Cash. |
 | 0c | Two-shot, Mick in the doorway. | | **MICK:** I've no' got a telly, pal. **TV LICENCE MAN:** Then ye'll need a licence for no' havin' one. |
 | 0d | Close-up on the man stepping into the hall. | He grabs Mick's arm. | **TV LICENCE MAN:** Three hunner or I'm takin' yer microwave. |
 | — | *Gameplay: the fighting tutorial. On-screen prompt: PUNCH (RB / the PUNCH button). One punch is enough.* | | |
-| 0e | Low angle. The man sitting on the close stairs, clipboard everywhere. | | **MICK:** Tell yer boss I've paid. In full. **JOLENE (off):** Was that the Licence man again? |
+| 0e | Low angle. The man sitting on the close stairs, clipboard everywhere. | | **MICK:** Tell yer boss I've paid. In full. **THOMAS (across the landing):** Was that the Licence man again, Michael? |
 | 1 | Byres Road, morning sun, slow dolly. | Mick in his courier van, singing badly to the radio. | **MICK:** ♪ We are the Clovers, the hoops are oan ♪ |
 | 2 | Inside the van. Phone call. | Mick's boss gives him the full-time contract. Da calls next, from his cab. | **DA:** Mind, if they ask, ye never got that parcel fae me. |
 | 2b | Inside the van. | Mick's boss gives him the full-time contract. | **BOSS:** Full-time, Mick. Pension an' everything. **MICK:** A *pension?* I'll need tae live that long now. |
@@ -184,7 +181,7 @@ The `scripts/missions/cutscene.gd` player runs these shot lists; the opening sce
 | 1 | Clydebank, morning. The close landing. Mick's door has a Saltire sticker and "YES" in marker pen. Thomas's has a brass knocker and a dahlia calendar. | Mick heads out for a roll. Thomas is locking up at the same time. | **THOMAS:** Morning, Michael! Madainn mhath! **MICK:** *(flags him off with both hands, very calmly)* It's Mick, Thomas. |
 | 2 | Two-shot on the stairs. | They walk down together, because there's only one stair. | **THOMAS:** Of course. Michael. **MICK:** Eleven year. Eleven year o' "Michael" an' "lovely drizzle". |
 | 3 | The back green. Thomas holds up a dahlia. | | **THOMAS:** Second at the Clydebank show! **MICK:** Second. Aye. Ye'd know aw aboot that. Ye voted Naw. **THOMAS:** I'm learning Gaelic, Michael! **MICK:** Tae *rub it in*. |
-| 4 | Back in the flat. Jolene on the couch, photographing her feet. | | **JOLENE:** He brought us a casserole when yer da died. **MICK:** It wis a *Naw* casserole. |
+| 4 | Back at Maw's. Maw at the cooker. | | **MAW:** He brought us a casserole when yer da died. **MICK:** It wis a *Naw* casserole. |
 | 5 | Night, a week later. Mick walking home from the chip boat past the shops on Kilbowie Road. | Four of the Bankie Young Team have Thomas against the bus shelter, his shopping on the ground. | **NED:** Haw, Mr Bean! Gie's yer wallet. **THOMAS:** I'd... really rather not, lads. |
 | 6 | Mick, chips in hand. A long beat. He could walk past. | He puts the chips down on a wall, very carefully. | **MICK:** Boys. That's ma neighbour. |
 | 7 | Wide. The neds turn. | | **NED:** Whit's it tae you? **MICK:** I'm the only cunt allowed tae hate him. |
@@ -214,7 +211,7 @@ The `scripts/missions/cutscene.gd` player runs these shot lists; the opening sce
 | 4 | Close-up on the meter. | Still ticking. £4.20. | — |
 | 5 | Day. The wake in Maw and Da's living room. Sandwiches, everybody in black. | Maw in charge of the teapot like a general. | **MAW:** He'd have hated this. No' enough pies. |
 | 6 | The cab, parked outside. Mick alone in the driver's seat. | He finds the envelope taped under the seat. | **DA (note, voice-over):** If anything happens tae me, it wisnae the supper. Well. Maybe a wee bit the supper. They've had their money, son. |
-| 7 | Mick, eyes red, folding the note. | Jolene opens the passenger door, sits in, says nothing, holds his hand. | **MICK:** He paid it. All of it. **JOLENE:** Then let's go an' get it back. |
+| 7 | Mick, eyes red, folding the note. | Maw opens the passenger door, sits in, says nothing, holds his hand. | **MICK:** He paid it. All of it. **MAW:** Then go an' get it back. |
 
 ### Chapter 4: "Haud Yer Wheesht" (stealth, East End goth club)
 | # | Camera | Action | Dialogue |
@@ -229,7 +226,7 @@ The `scripts/missions/cutscene.gd` player runs these shot lists; the opening sce
 ### Chapter 5: "Gaun Yersel'" (Subway pursuit)
 | # | Camera | Action | Dialogue |
 |---|---|---|---|
-| 1 | Maw and Da's house in Dalmuir. Sunday tea. Da carving, Jolene showing Maw her subscriber numbers. Bliss. | | **MAW:** Sit doon. We're havin' a nice tea, like a normal family. |
+| 1 | Maw and Da's house in Dalmuir. Sunday tea. Da carving, Shannon showing Maw her uni letter. Bliss. | | **MAW:** Sit doon. We're havin' a nice tea, like a normal family. |
 | 2 | Knock at the door. Kerr and two uniforms. | They arrest Shannon. | **KERR:** Found something in her locker. Terrible. Teenagers, eh? |
 | 3 | Mick on the stairs, furious. | | **MICK:** She's never touched anything stronger than a Girder in her life. |
 | — | *Gameplay: chase Kerr's driver to Buchanan Street, down into the Subway, board the moving train, get Kerr's phone.* | | |
@@ -250,7 +247,7 @@ The `scripts/missions/cutscene.gd` player runs these shot lists; the opening sce
 | # | Camera | Action | Dialogue |
 |---|---|---|---|
 | 1 | Close-up, Mick's phone. | Text from Stevie. | **TEXT – STEVIE:** AMSTERDAM. CLOVERS AWAY. FLIGHT'S AT SIX. WHERE ARE YE **MICK:** Six? It's... aw naw. |
-| 2 | Same. | Text from Jolene. | **TEXT – JOLENE:** Passport's in the bread bin. Bring me back cheese. NOT the smelly one. |
+| 2 | Same. | Text from Maw. | **TEXT – MAW:** Yer passport's in the bread bin. Bring me back cheese. NOT the smelly one. |
 | — | *Gameplay: five minutes to get from Clydebank to Glasgow Airport. Any motor, any route: the Renfrew bridge, a stolen boat across the Clyde, whatever works.* | | |
 | 3 | Airport drop-off. A stag do in kilts. One of them is on fire. | He tried to drink a flaming sambuca with his eyes shut. He's running in circles in front of the doors. | **STAG:** AAAAAAAAH! MA KILT! MA GOOD KILT! **BEST MAN:** He tried tae drink a flamin' sambuca wi' his eyes shut! |
 | 4 | Mick, flat. | | **MICK:** I'm no' missin' this flight for a man on fire. |
@@ -291,9 +288,9 @@ The story above stays as written. These were added from the Scheme Wars brief, w
 nothing contradicts it:
 
 * **Amy** is the goth who knows every back door (she replaces the old placeholder "Morag").
-  She's a pal, not a girlfriend: Mick is very much with Jolene, and the jokes depend on it.
+  She becomes Mick's girlfriend after the Cathouse night (a comedic fade to black, nothing shown).
 * **"Gie's Peace"** (between Chapters 4 and 5): a night at the Cathouse on Union Street with
-  Amy, Jolene and Stevie. The pint mini-game: carry four pints down the famous stairs by
+  Amy (and Stevie, uninvited). The pint mini-game: carry four pints down the famous stairs by
   tilting the phone (or the stick) to keep the tray level.
 * **"Away an' Bile Yer Heid"** (special, after "Haste Ye Back"): the amber stroll has Mick
   stuck in traffic again. In a council van and a hi-vis, he "diverts" the band down a boat
@@ -310,5 +307,6 @@ nothing contradicts it:
   the GUID CUNT side (helped Thomas, the weans, the Duke, the stag), the viral clip turns into
   the Key to the City, a by-election, a landslide and a very short speech.
 * **The airport**: the burning man stays a stag-do accident with a flaming sambuca. There is
-  no bystander called John, so the scene can't be read as being about the real 2007 attack
-  or the real people in it.
+  Afterwards **Jim**, a bystander in a fleece who was at the Costa with a flat white the
+  whole time, tells the STV camera he put the fire out with his bare hands. The internet
+  posts the video (#NotJim): it's Mick in the background decking the stag.
