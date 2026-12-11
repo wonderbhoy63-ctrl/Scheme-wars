@@ -78,10 +78,11 @@ void fragment() {
 		// ---- Walls ----
 		float u = abs(wnorm.x) > 0.5 ? wpos.z * sign(wnorm.x) : -wpos.x * sign(wnorm.z);
 		float v = wpos.y;
-		float face = floor(dot(wnorm.xz, wpos.xz) * 0.5) + seed * 17.0;
+		float face = mod(floor(dot(wnorm.xz, wpos.xz) * 0.5), 97.0) + floor(seed * 89.0);
 		if (real_map) {
 			u = UV.x;
-			face = UV2.y + seed * 17.0;
+			// Rounded so tiny interpolation differences don't turn into speckle.
+			face = floor(mod(UV2.y, 97.0) + 0.5) + floor(seed * 89.0);
 		}
 
 		if (style > 0.85) {

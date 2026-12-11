@@ -1078,7 +1078,7 @@ func _make_light_pool() -> void:
 
 func _update_light_pool(night: float) -> void:
 	if _glass_mat:
-		_glass_mat.emission_energy_multiplier = lerpf(0.35, 2.4, night)
+		_glass_mat.emission_energy_multiplier = lerpf(0.3, 1.1, night)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or night <= 0.01:
 		for l in _light_pool:

@@ -185,6 +185,10 @@ func set_hud_visible(on: bool) -> void:
 	for c in _root.get_children():
 		if c != _pause_panel and c != _hotwire_panel and c != _loading:
 			(c as CanvasItem).visible = on
+	if on:
+		_objective_panel.visible = _objective.text != ""
+		if _choice:
+			_choice.visible = Game.choice_up
 
 
 ## Make the HUD root fill the screen (it was 0x0 in v0.1, piling the HUD into a corner).

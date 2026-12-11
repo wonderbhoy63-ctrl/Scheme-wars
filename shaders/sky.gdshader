@@ -54,7 +54,7 @@ void sky() {
 	if (h > 0.0) {
 		// Stars, faded out by cloud.
 		vec2 sp = d.xz / (h + 0.3) * 160.0;
-		float st = step(0.996, hash(floor(sp))) * night * (1.0 - cloud_cover);
+		float st = step(0.996, hash(floor(sp))) * smoothstep(0.55, 1.0, night) * (1.0 - cloud_cover);
 		col += vec3(st) * 0.8;
 		// Two cloud layers projected onto a dome.
 		vec2 uv = d.xz / (h + 0.12);

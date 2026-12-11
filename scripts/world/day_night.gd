@@ -121,16 +121,27 @@ func _process(_delta: float) -> void:
 	var hor := hor_day.lerp(hor_gold, golden * 0.8)
 	var top_night := Color(0.02, 0.03, 0.07)
 	var hor_night := Color(0.12, 0.1, 0.12).lerp(Color(0.2, 0.14, 0.1), 0.5)  # sodium glow over the city
-	var top_final := top.lerp(top_night, night)
-	var hor_final := hor.lerp(hor_night, night)
+	# Dusk and dawn: the purple-and-orange Glasgow sky (strongest round sunset,
+	# lingering into the long summer twilight).
+	var dusk := maxf(1.0 - absf(t - (SUNSET + 0.2)) / 1.7, 1.0 - absf(t - SUNRISE) / 1.2)
+	dusk = clampf(dusk, 0.0, 1.0) * (1.0 - overcast * 0.45) * (1.0 - rain * 0.6)
+	top = top.lerp(Color(0.3, 0.19, 0.46), dusk * 0.85)
+	hor = hor.lerp(Color(1.0, 0.47, 0.24), dusk * 0.9)
+	var top_final := top.lerp(top_night, night * (1.0 - dusk * 0.6))
+	var hor_final := hor.lerp(hor_night, night * (1.0 - dusk * 0.7))
 	sky_mat.set_shader_parameter("top_color", top_final)
 	sky_mat.set_shader_parameter("horizon_color", hor_final)
 	sky_mat.set_shader_parameter("ground_color", Color(0.12, 0.12, 0.12).lerp(Color(0.02, 0.02, 0.03), night))
 	sky_mat.set_shader_parameter("cloud_cover", clampf(0.25 + overcast * 0.75, 0.0, 1.0))
 	var lit := Color(0.95, 0.94, 0.92).lerp(Color(1.0, 0.7, 0.5), golden * 0.7).lerp(Color(0.12, 0.11, 0.13), night)
 	var shade := Color(0.45, 0.47, 0.52).lerp(Color(0.4, 0.3, 0.35), golden * 0.5).lerp(Color(0.05, 0.05, 0.07), night)
+	lit = lit.lerp(Color(1.0, 0.52, 0.42), dusk * 0.85)
+	shade = shade.lerp(Color(0.33, 0.2, 0.4), dusk * 0.75)
 	sky_mat.set_shader_parameter("cloud_lit", lit.darkened(rain * 0.35))
 	sky_mat.set_shader_parameter("cloud_shade", shade.darkened(rain * 0.3))
+	if is_day or dusk > 0.0:
+		sun.light_color = sun.light_color.lerp(Color(1.0, 0.55, 0.4), dusk * 0.6)
+	env.ambient_light_color = Color(0.85, 0.85, 0.9).lerp(Color(0.75, 0.6, 0.85), dusk * 0.7)
 	sky_mat.set_shader_parameter("night", night)
 	sky_mat.set_shader_parameter("energy", lerpf(0.9, 0.5, night))
 	_wind += _delta
@@ -145,7 +156,7 @@ func _process(_delta: float) -> void:
 	sky_mat.set_shader_parameter("wind_time", _wind)
 
 	env.ambient_light_energy = lerpf(0.55, 0.3, night)
-	var fog_col := hor_final.lerp(Color(0.6, 0.62, 0.64), overcast * 0.5)
+	var fog_col := hor_final.lerp(top_final, 0.35 + dusk * 0.2).lerp(Color(0.6, 0.62, 0.64), overcast * 0.5)
 	env.fog_light_color = fog_col
 	var base_density := lerpf(0.0012, 0.0024, overcast) + rain * 0.003
 	env.fog_density = base_density + fog_amount * 0.014
