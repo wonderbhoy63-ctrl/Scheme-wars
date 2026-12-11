@@ -10,6 +10,10 @@ var home_pos := Vector3.ZERO
 
 func _ready() -> void:
 	Game.main = self
+	# After a failed start, say where it died on a plain screen before
+	# loading anything heavy, so it can be reported even if it dies again.
+	if Game.boot_report != "":
+		await _boot_screen()
 	Game.wanted = WantedSystem.new()
 	add_child(Game.wanted)
 	add_child(BehaviourScale.new())
@@ -69,6 +73,7 @@ func _ready() -> void:
 	player.model.rotation.y = face_yaw
 
 	# Mick's own car, a tired old hatchback, parked up beside him.
+	Game.crumb("parking Mick's car")
 	var car_pos: Vector3 = city.find_open_spot(spawn_pos + Vector3(5, 0, 3), 2.6, 60.0)
 	var car := spawner.spawn("hatchback", car_pos + Vector3(0, 0.3, 0), face_yaw + PI * 0.5, Color(0.42, 0.5, 0.36))
 	car.is_player_owned = true
@@ -80,6 +85,7 @@ func _ready() -> void:
 	rig.global_position = player.global_position + Vector3(0, 1.6, 0)
 	rig.snap_behind(face_yaw)
 
+	Game.crumb("adding the controls and phone")
 	var touch_layer := CanvasLayer.new()
 	touch_layer.layer = 4
 	add_child(touch_layer)
@@ -88,20 +94,29 @@ func _ready() -> void:
 	phone_layer.layer = 6
 	add_child(phone_layer)
 	phone_layer.add_child(Phone.new())
+	Game.crumb("loading Dalmuir")
 	home_pos = city.find_open_spot(city.landmark("dalmuir"), 1.0, 80.0)
 	hud.minimap.blips.append({"pos": home_pos, "color": Color(0.95, 0.8, 0.2), "label": "H"})
 	_build_home_door(home_pos)
 	Game.crumb("loading traffic and people")
 	RoadNet.load_net()
-	var traffic := TrafficManager.new()
-	traffic.name = "Traffic"
-	add_child(traffic)
+	var lite := int(Game.settings.safe_level) >= 3
+	if not lite:
+		Game.crumb("starting the traffic")
+		var traffic := TrafficManager.new()
+		traffic.name = "Traffic"
+		add_child(traffic)
+	Game.crumb("adding gulls and pigeons")
 	add_child(Gulls.new())
 	add_child(Pigeons.new())
-	add_child(StreetLife.new())
-	var peds := PedManager.new()
-	peds.name = "Peds"
-	add_child(peds)
+	if not lite:
+		Game.crumb("adding buskers and sellers")
+		add_child(StreetLife.new())
+		Game.crumb("adding people on the streets")
+		var peds := PedManager.new()
+		peds.name = "Peds"
+		add_child(peds)
+	Game.crumb("adding the polis")
 	var polis := PoliceManager.new()
 	polis.name = "Polis"
 	add_child(polis)
@@ -297,6 +312,61 @@ func _boot_watch() -> void:
 		if Game.boot_log != "":
 			msg += "\n" + Game.boot_log
 		Events.notify.emit(msg, 25.0)
+	if Game.play_crash != "":
+		var m2 := "Last time the game crashed mid-game:\n%s\nSend Claude a screenshot of this." % Game.play_crash
+		if Game.boot_log != "":
+			m2 += "\n" + Game.boot_log
+		Events.notify.emit(m2, 30.0)
 	Game.crumb("running the game")
 	await get_tree().create_timer(20.0).timeout
 	Game.crumb("running")
+	Game.playing = true
+
+
+func _boot_screen() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	var bg := ColorRect.new()
+	bg.color = Color(0.05, 0.06, 0.08)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 60
+	box.offset_right = -60
+	box.offset_top = 40
+	box.offset_bottom = -40
+	box.add_theme_constant_override("separation", 18)
+	layer.add_child(box)
+	var lvl := int(Game.settings.safe_level)
+	var modes := ["", "Low graphics, no far crowds or stand-in cars", "plus plain box cars", "plus no traffic or people on the streets"]
+	var lab := Label.new()
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lab.add_theme_font_size_override("font_size", 30)
+	lab.text = "SCHEME WARS - START-UP CHECK\n\nLast time the game shut down while:\n    %s\n\nSafe mode %d is on: %s.\n\nPlease send Claude a screenshot of this screen, then press CARRY ON." % [Game.boot_report, lvl, modes[clampi(lvl, 0, 3)]]
+	if Game.boot_log != "":
+		lab.text += "\n\nLog: " + Game.boot_log
+	box.add_child(lab)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 30)
+	box.add_child(row)
+	var go := Button.new()
+	go.text = "  CARRY ON  "
+	go.add_theme_font_size_override("font_size", 36)
+	row.add_child(go)
+	var normal := Button.new()
+	normal.text = "  TRY NORMAL START  "
+	normal.add_theme_font_size_override("font_size", 36)
+	row.add_child(normal)
+	var done := [false]
+	go.pressed.connect(func() -> void: done[0] = true)
+	normal.pressed.connect(func() -> void:
+		Game.leave_safe_mode()
+		Game.save_settings()
+		done[0] = true)
+	Game.crumb("start-up check screen")
+	while not done[0]:
+		await get_tree().process_frame
+	layer.queue_free()
+	Game.boot_report = ""

@@ -134,6 +134,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_record_tick(delta)
 	if not get_tree().paused:
 		var t := time_of_day + delta * minutes_per_second / 60.0
 		if t >= 24.0:
@@ -333,19 +334,28 @@ var boot_report := ""
 var boot_log := ""
 
 
+var playing := false          # set once start-up is done: then the recorder notes what's going on
+var _ctx_timer := 0.0
+var _objective := ""
+var play_crash := ""
+
+
 func _boot_check() -> void:
 	var prev := ""
 	if FileAccess.file_exists(BOOT_PATH):
 		prev = FileAccess.get_file_as_string(BOOT_PATH).strip_edges()
-	if prev != "" and prev != "running":
+	Events.objective_changed.connect(func(t: String) -> void: _objective = t.substr(0, 60).replace("\n", " "))
+	if prev.begins_with("playing|"):
+		# It died mid-game while on screen (going to the background or quitting
+		# writes "paused"). Say what was happening; no safe mode for this.
+		play_crash = prev.substr(8)
+		boot_log = _last_log_errors()
+		prev = "running"
+	if prev != "" and prev != "running" and prev != "paused":
 		boot_report = prev
 		boot_log = _last_log_errors()
-		settings.safe_level = mini(int(settings.safe_level) + 1, 2)
+		settings.safe_level = mini(int(settings.safe_level) + 1, 3)
 		settings.graphics = 0
-		if int(settings.safe_level) >= 2:
-			var f := FileAccess.open(OVERRIDE_PATH, FileAccess.WRITE)
-			if f:
-				f.store_string('[rendering]\nrenderer/rendering_method="gl_compatibility"\nrenderer/rendering_method.mobile="gl_compatibility"\n')
 		save_settings()
 		apply_settings()
 	safe_mode = int(settings.safe_level) >= 1
@@ -385,3 +395,46 @@ func _last_log_errors() -> String:
 				lines.append(l.substr(0, 110))
 		return "\n".join(lines.slice(maxi(0, lines.size() - 3)))
 	return ""
+
+
+## Every few seconds of play, note what's happening, so a crash can be traced.
+func _record_tick(dt: float) -> void:
+	if not playing:
+		return
+	_ctx_timer -= dt
+	if _ctx_timer > 0.0:
+		return
+	_ctx_timer = 3.0
+	crumb("playing|" + _context())
+
+
+func _context() -> String:
+	var bits: Array = []
+	if player and is_instance_valid(player):
+		var pp: Vector3 = player.global_position
+		if city:
+			bits.append(city.district_at(pp))
+		bits.append("at %d,%d" % [int(pp.x), int(pp.z)])
+		if player.get("vehicle") != null and is_instance_valid(player.vehicle):
+			bits.append("in a " + str(player.vehicle.kind()))
+		else:
+			bits.append("on foot")
+	bits.append(clock_text())
+	if weather:
+		bits.append(str(weather.state))
+	bits.append("gfx %d" % int(settings.graphics))
+	bits.append("%d fps" % Engine.get_frames_per_second())
+	if wanted and wanted.get("level") != null:
+		bits.append("%d stars" % int(wanted.level))
+	if _objective != "":
+		bits.append("doing: " + _objective)
+	return ", ".join(bits)
+
+
+func _notification(what: int) -> void:
+	if not playing:
+		return
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		crumb("paused")
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_ctx_timer = 0.0

@@ -8,6 +8,10 @@ extends RefCounted
 
 static var duke_cone: Node3D = null
 static var chip_boat_pos := Vector3.ZERO
+## Materials that light up after dark (the streamer sets their glow each frame).
+static var night_mats: Array = []
+## Map buildings replaced by a proper model here: [centre x, centre z, radius].
+const CLEAR_ZONES := [[760.9, 703.8, 8.0], [922.7, 648.5, 8.0]]
 
 
 static func build(city: CityStreamer) -> void:
@@ -24,6 +28,10 @@ static func build(city: CityStreamer) -> void:
 	# Clyde Canal by the Clydebank shopping centre. Canal runs about 20 deg
 	# north of east here.
 	_runway_markings(root, city.index.get("runways", []))
+	_armadillo(root, Vector3(760.9, 0, 703.8), deg_to_rad(21.1))
+	_hydro(root, Vector3(922.7, 0, 648.5))
+	_clyde_arc(root, Vector3(1148, 0, 906), Vector3(1000, 0, 1041))
+	_uni_tower(root, Vector3(709, 0, -553))
 	chip_boat_pos = city.geo(-4.4015, 55.90258)
 	_chip_boat(root, chip_boat_pos, deg_to_rad(20.0))
 
@@ -405,3 +413,189 @@ static func _runway_markings(root: Node3D, runways: Array) -> void:
 		mi.material_override = white
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
+
+
+## Scale a sphere into a shell: half of it sits below the ground.
+static func _shell(parent: Node3D, centre: Vector3, size: Vector3, mat: Material, yaw: float) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 32
+	sm.rings = 12
+	mi.mesh = sm
+	mi.material_override = mat
+	mi.position = centre
+	mi.rotation.y = yaw
+	mi.scale = size
+	parent.add_child(mi)
+
+
+## The SEC Armadillo: overlapping silver shells, rising to the tallest one
+## at the river end, which is glazed.
+static func _armadillo(root: Node3D, c: Vector3, ang: float) -> void:
+	var b := Node3D.new()
+	b.name = "Armadillo"
+	root.add_child(b)
+	var skin := _mat(Color(0.72, 0.74, 0.76), 0.85, 0.32)
+	var dark := _mat(Color(0.18, 0.2, 0.22), 0.3, 0.4)
+	var glass := _mat(Color(0.12, 0.16, 0.2), 0.6, 0.08)
+	var dir := Vector3(cos(ang), 0, sin(ang))     # long axis
+	var yaw := -ang
+	var n := 8
+	for i in n:
+		var t := float(i) / float(n - 1)
+		var along := lerpf(-48.0, 42.0, t)
+		var h := lerpf(18.0, 36.0, pow(t, 1.3))
+		var w := lerpf(46.0, 66.0, sqrt(t))
+		var l := 22.0 + t * 6.0
+		# Each shell sits a wee bit behind the next one; the dark band reads as the gap.
+		_shell(b, c + dir * along, Vector3(l, h * 2.0, w), skin, yaw)
+		_shell(b, c + dir * (along + l * 0.36), Vector3(2.0, h * 1.94, w * 0.97), dark, yaw)
+	# Glass front under the last shell, facing the river.
+	_shell(b, c + dir * 53.0, Vector3(16.0, 52.0, 52.0), glass, yaw)
+	var col := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(112, 30, 62)
+	cs.shape = bs
+	col.add_child(cs)
+	col.position = c + Vector3(0, 15, 0)
+	col.rotation.y = yaw
+	b.add_child(col)
+
+
+## The OVO-style Hydro arena: a big round drum of pale fins that glows in
+## shifting colours after dark.
+static func _hydro(root: Node3D, c: Vector3) -> void:
+	var b := Node3D.new()
+	b.name = "Hydro"
+	root.add_child(b)
+	var r := 58.0
+	var h := 30.0
+	var core := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r - 1.5
+	cm.bottom_radius = r - 1.5
+	cm.height = h
+	cm.radial_segments = 48
+	cm.rings = 1
+	core.mesh = cm
+	var core_mat := _mat(Color(0.3, 0.32, 0.36), 0.2, 0.5)
+	core.material_override = core_mat
+	core.position = c + Vector3(0, h * 0.5, 0)
+	b.add_child(core)
+	# Roof: a shallow dome.
+	var roof := MeshInstance3D.new()
+	var rm := SphereMesh.new()
+	rm.radius = 0.5
+	rm.height = 1.0
+	rm.radial_segments = 48
+	rm.rings = 12
+	roof.mesh = rm
+	roof.material_override = _mat(Color(0.62, 0.63, 0.64), 0.6, 0.4)
+	roof.scale = Vector3(r * 2.0 - 2.0, 10.0, r * 2.0 - 2.0)
+	roof.position = c + Vector3(0, h, 0)
+	b.add_child(roof)
+	# The fins: vertical translucent panels round the drum, in a few colour groups.
+	var hues := [Color(0.95, 0.25, 0.55), Color(0.3, 0.5, 1.0), Color(0.55, 0.25, 0.95), Color(0.2, 0.85, 0.75)]
+	var fin_mats: Array = []
+	for hcol in hues:
+		var m := _mat(Color(0.86, 0.87, 0.88), 0.1, 0.35)
+		m.emission_enabled = true
+		m.emission = hcol
+		m.emission_energy_multiplier = 0.0
+		fin_mats.append(m)
+		night_mats.append([m, 2.2])
+	var fins := 72
+	for i in fins:
+		var a := TAU * float(i) / float(fins)
+		var p := c + Vector3(cos(a), 0, sin(a)) * r
+		var group := int(float(i) / float(fins) * 8.0) % 4
+		_box(b, p + Vector3(0, h * 0.5 + 1.0, 0), Vector3(0.6, h + 2.0, 4.4), fin_mats[group], -a)
+	# Entrance canopy on the river side.
+	_box(b, c + Vector3(0, 4.0, r + 4.0), Vector3(30, 0.6, 8), _mat(Color(0.2, 0.2, 0.22), 0.5, 0.4))
+	var col := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = r + 0.5
+	cyl.height = h + 2.0
+	cs.shape = cyl
+	col.add_child(cs)
+	col.position = c + Vector3(0, h * 0.5, 0)
+	b.add_child(col)
+
+
+## The Clyde Arc ("Squinty Bridge"): a white steel arch springing from the
+## banks, skewed across the deck, with hangers down to the road.
+static func _clyde_arc(root: Node3D, a: Vector3, z: Vector3) -> void:
+	var b := Node3D.new()
+	b.name = "ClydeArc"
+	root.add_child(b)
+	var white := _mat(Color(0.9, 0.9, 0.88), 0.3, 0.35)
+	var mid := (a + z) * 0.5
+	var span := a.distance_to(z) * 0.9
+	var along := (z - a).normalized()
+	# The arch is turned about 20 degrees off the line of the deck: that's the squint.
+	var dir := along.rotated(Vector3.UP, deg_to_rad(20.0))
+	var side := Vector3(-along.z, 0, along.x)
+	var rise := 32.0
+	var pts: Array = []
+	var segs := 24
+	for i in segs + 1:
+		var t := float(i) / float(segs) * 2.0 - 1.0
+		pts.append(mid + dir * (t * span * 0.5) + Vector3(0, rise * (1.0 - t * t) + 0.5, 0))
+	for i in segs:
+		_beam(b, pts[i], pts[i + 1], 1.6, white)
+	# Hangers from the arch down to the centre of the deck.
+	for i in range(2, segs - 1, 2):
+		var top: Vector3 = pts[i]
+		var off := (top - mid)
+		var foot := mid + along * off.dot(along) + Vector3(0, 0.4, 0)
+		var lateral := side * off.dot(side) * 0.15
+		_beam(b, top, foot + lateral, 0.18, white)
+
+
+## University of Glasgow: the Gilbert Scott tower with its open spire.
+static func _uni_tower(root: Node3D, p: Vector3) -> void:
+	var b := Node3D.new()
+	b.name = "UniTower"
+	root.add_child(b)
+	var stone := _mat(Color(0.6, 0.58, 0.53), 0.0, 0.9)
+	var dark := _mat(Color(0.12, 0.12, 0.13), 0.0, 0.9)
+	_box(b, p + Vector3(0, 24, 0), Vector3(11, 48, 11), stone)
+	# Belfry: tall dark openings on each face.
+	for k in 4:
+		var ang := k * PI * 0.5
+		var n := Vector3(sin(ang), 0, cos(ang))
+		for j in 2:
+			var off := Vector3(cos(ang), 0, -sin(ang)) * (j * 4.0 - 2.0)
+			_box(b, p + n * 5.55 + off + Vector3(0, 41, 0), Vector3(1.4, 7.0, 0.2), dark, ang)
+	# Corner pinnacles and the openwork spire.
+	for sx in [-1, 1]:
+		for sz in [-1, 1]:
+			var cp := p + Vector3(sx * 5.2, 0, sz * 5.2)
+			_box(b, cp + Vector3(0, 51, 0), Vector3(1.2, 6, 1.2), stone)
+			var pin := MeshInstance3D.new()
+			var pm := CylinderMesh.new()
+			pm.top_radius = 0.0
+			pm.bottom_radius = 0.8
+			pm.height = 4.0
+			pm.radial_segments = 4
+			pin.mesh = pm
+			pin.material_override = stone
+			pin.position = cp + Vector3(0, 56, 0)
+			pin.rotation.y = PI * 0.25
+			b.add_child(pin)
+	_box(b, p + Vector3(0, 49, 0), Vector3(12, 1.2, 12), stone)
+	var spire := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.15
+	sm.bottom_radius = 4.8
+	sm.height = 34.0
+	sm.radial_segments = 8
+	spire.mesh = sm
+	spire.material_override = stone
+	spire.position = p + Vector3(0, 49.5 + 17.0, 0)
+	b.add_child(spire)
+	_static_box(b, p + Vector3(0, 24, 0), Vector3(11, 48, 11))

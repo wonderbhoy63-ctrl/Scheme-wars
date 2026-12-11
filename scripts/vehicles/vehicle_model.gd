@@ -290,6 +290,27 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 	var clearance := wr * 0.55
 	var wheels: Array = []
 
+	# Safe mode (after failed starts): plain box cars, none of the shaped,
+	# merged bodies that came in with v0.13.
+	if int(Game.settings.get("safe_level", 0)) >= 2 and type_id != "motorbike":
+		if not Game.playing:
+			Game.crumb("building a plain %s" % type_id)
+		var lh := h * 0.45
+		_box(body, Vector3(w, lh, l), Vector3(0, clearance + lh * 0.5, 0), paint)
+		var ch := h - lh - clearance
+		var cl := l * (0.9 if type_id in ["bus", "van"] else float(def.get("cabin", 0.5)))
+		_box(body, Vector3(w * 0.92, ch * 0.92, cl), Vector3(0, clearance + lh + ch * 0.46, 0.0), glass)
+		_box(body, Vector3(w * 0.94, 0.08, cl * 1.02), Vector3(0, clearance + lh + ch * 0.95, 0.0), paint)
+		_box(body, Vector3(w * 0.8, 0.12, 0.04), Vector3(0, clearance + lh * 0.7, -l * 0.5 - 0.01), head)
+		_box(body, Vector3(w * 0.8, 0.12, 0.04), Vector3(0, clearance + lh * 0.7, l * 0.5 + 0.01), tail)
+		wheels.append_array(_four_wheels(root, w, l, wr))
+		root.set_meta("body", body)
+		root.set_meta("wheels", wheels)
+		root.set_meta("brake_mat", tail)
+		return root
+
+	if not Game.playing:
+		Game.crumb("building a %s (new car shape)" % type_id)
 	match type_id:
 		"motorbike":
 			_box(body, Vector3(0.25, 0.35, 1.3), Vector3(0, wr + 0.2, 0), paint)
@@ -461,6 +482,8 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 			wheels.append_array(_four_wheels(root, w, l, wr))
 	# One mesh per material instead of dozens of boxes (siren lamps stay
 	# separate because they flash).
+	if not Game.playing:
+		Game.crumb("joining up the %s's parts" % type_id)
 	merge_meshes(body, root.get_meta("siren", []))
 	for wd in wheels:
 		merge_meshes(wd["node"], [], VIS_RANGE * 0.6)

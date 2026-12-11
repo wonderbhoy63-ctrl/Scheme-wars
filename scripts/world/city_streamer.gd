@@ -325,6 +325,8 @@ func _process(delta: float) -> void:
 	if Game.weather:
 		wet = Game.weather.wetness
 	building_material.set_shader_parameter("night", night)
+	for nm in Landmarks.night_mats:
+		(nm[0] as StandardMaterial3D).emission_energy_multiplier = night * float(nm[1])
 	for m in [building_material, road_material, pave_material, plaza_material, ground_material, path_material, grass_material, air_material]:
 		(m as ShaderMaterial).set_shader_parameter("wet", wet)
 	lamp_head_material.emission_energy_multiplier = 0.2 + night * 3.5
@@ -698,6 +700,8 @@ func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
 		var rings: Array = b.n
 		var flat: Array = b.p
 		var all_pts := _pts(flat)
+		if _cleared(origin, all_pts, int(rings[0])):
+			continue
 		var inset: float = float(b.get("i", 0)) * 0.1
 		var rise: float = float(b.get("r", 0)) * 0.1
 		var top := PackedVector2Array()
@@ -1706,3 +1710,17 @@ func _build_crowd(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 	(rec.extras as Array).append(mmi)
+
+
+## Is this building one that a landmark model replaces (Armadillo, Hydro)?
+func _cleared(origin: Vector3, pts: PackedVector2Array, n: int) -> bool:
+	if n <= 0:
+		return false
+	var c := Vector2.ZERO
+	for k in n:
+		c += pts[k]
+	c = c / float(n) + Vector2(origin.x, origin.z)
+	for z in Landmarks.CLEAR_ZONES:
+		if c.distance_to(Vector2(z[0], z[1])) < float(z[2]):
+			return true
+	return false

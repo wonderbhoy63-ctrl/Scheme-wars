@@ -76,6 +76,8 @@ func _process(delta: float) -> void:
 	if _taken.size() > 400:
 		_taken.clear()
 	var max_parked: int = [20, 34, 48][clampi(int(Game.settings.graphics), 0, 2)]
+	if int(Game.settings.safe_level) >= 3:
+		max_parked = 0
 	var cands: Array = []
 	for spot_v in city.parking_spots:
 		var sid: String = spot_v.id
