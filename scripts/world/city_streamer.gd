@@ -1628,6 +1628,7 @@ func _person_mesh() -> ArrayMesh:
 			var n: Vector3 = f[4]
 			for idx in [0, 1, 2, 0, 2, 3]:
 				st.set_color(c)
+				st.set_uv(Vector2(c.r, 0.0))   # body part again, for the OpenGL renderer
 				st.set_normal(n)
 				st.add_vertex(cs[f[idx]])
 	return st.commit()

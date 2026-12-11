@@ -38,7 +38,7 @@ void vertex() {
 	vec3 cam = INV_VIEW_MATRIX[3].xyz;
 	float near = smoothstep(near_hide - 6.0, near_hide, distance(wp.xz, cam.xz));
 	VERTEX = v * near;
-	part = COLOR.r;
+	part = UV.x;
 	look = c.w;
 }
 
