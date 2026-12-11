@@ -356,9 +356,22 @@ def main():
 
     # ---------------- Buildings ----------------
     n_b = 0
+    # OSM sometimes maps the same building twice (outline + part). Keep the
+    # first of any pair that mostly overlap, so walls don't flicker.
+    def overlaps(poly):
+        for q in accepted_grid.get((int(poly.centroid.x // 50), int(poly.centroid.y // 50)), []):
+            if q.intersects(poly):
+                inter = q.intersection(poly).area
+                if inter > 0.6 * min(q.area, poly.area):
+                    return True
+        return False
+    accepted_grid = {}
     for g, c, st, h, fl, rs, ug, nm in zip(bld["geom"], bld["class"], bld["subtype"], bld["height"],
                                          bld["num_floors"], bld["roof_shape"], bld["is_underground"], bld["names"]):
         if ug or c in ("roof", "carport", "construction", "ruins", "bunker"):
+            continue
+        # The cranes are hand-built landmarks (scripts/world/landmarks.gd).
+        if nm and "crane" in str((nm or {}).get("primary") or "").lower():
             continue
         for p in polys(g):
             p = orient(shapely.simplify(p, 0.25).buffer(0), 1.0) if p.is_valid else orient(p.buffer(0), 1.0)
@@ -367,6 +380,12 @@ def main():
                 area = p.area
                 if area < 6.0:
                     continue
+                if overlaps(p):
+                    continue
+                gx, gz = int(p.centroid.x // 50), int(p.centroid.y // 50)
+                for ddx in (-1, 0, 1):
+                    for ddz in (-1, 0, 1):
+                        accepted_grid.setdefault((gx + ddx, gz + ddz), []).append(p)
                 cx, cz = p.centroid.x, p.centroid.y
                 t = tile_at(cx, cz, False)
                 if t is None:

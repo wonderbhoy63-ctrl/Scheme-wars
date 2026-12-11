@@ -15,4 +15,26 @@ Test builds are signed with a debug key. The Play Store version will be signed p
 - **ENTER** appears near a car. If it says **STEAL**, the car is locked: touch the wires in the order shown.
 - **In a car:** GAS, BRAKE (also reverse), H.BRAKE for skids, EXIT, HORN. Steer with the left stick.
 - **II** (top right) is the pause menu. From there you can switch steering to arrows or tilt, change button size or opacity, turn on left-handed mode, set graphics quality, switch between 30 and 60 FPS, change the weather or skip time.
-- A Bluetooth gamepad works too.
+- **SKIP** (top right) skips a cutscene.
+
+## Bluetooth controller
+Pair the controller in your phone's **Settings → Bluetooth** first (Xbox, PlayStation and most
+Android pads work), then start the game. Press any button and the on-screen buttons hide
+themselves. Touch the screen and they come back.
+
+| Button | On foot | Driving |
+|---|---|---|
+| Left stick | Move | Steer |
+| Right stick | Camera | Camera |
+| A (Cross) | Jump / vault | Accelerate (if your pad has no analogue triggers) |
+| X (Square) | Cover (later) | Brake |
+| Y (Triangle) | Enter / steal car | Exit car |
+| B (Circle) | Roll (later) | Handbrake |
+| RT / R2 | — | Accelerate |
+| LT / L2 | — | Brake / reverse |
+| Click left stick | Run | — |
+| Click right stick or D-pad down | — | Horn |
+| Start | Pause menu (use D-pad and A in the menu) | Pause menu |
+
+**Hotwiring with a controller:** the wire colours match the Xbox buttons:
+A green, B red, X blue, Y yellow. Press them in the order shown.

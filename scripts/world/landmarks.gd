@@ -60,19 +60,22 @@ static func _crane(root: Node3D, p: Vector3, h: float, yaw: float, col: Color, l
 	c.rotation.y = yaw
 	root.add_child(c)
 	var m := _mat(col, 0.5, 0.55)
-	var w := 7.0
+	var w := 9.0
 	# Lattice tower: four legs, ring braces every 5 m, diagonals.
 	var legs := [Vector3(-w / 2, 0, -w / 2), Vector3(w / 2, 0, -w / 2), Vector3(w / 2, 0, w / 2), Vector3(-w / 2, 0, w / 2)]
 	for l in legs:
-		_box(c, l + Vector3(0, h / 2, 0), Vector3(0.7, h, 0.7), m)
+		_box(c, l + Vector3(0, h / 2, 0), Vector3(1.3, h, 1.3), m)
 	var y := 0.0
 	while y < h:
 		for k in 4:
 			var a: Vector3 = legs[k] + Vector3(0, y, 0)
 			var b: Vector3 = legs[(k + 1) % 4] + Vector3(0, y, 0)
-			_beam(c, a, b, 0.35, m)
-			_beam(c, a, legs[(k + 1) % 4] + Vector3(0, minf(y + 5.0, h), 0), 0.25, m)
-		y += 5.0
+			_beam(c, a, b, 0.7, m)
+			_beam(c, a, legs[(k + 1) % 4] + Vector3(0, minf(y + 4.0, h), 0), 0.5, m)
+			_beam(c, legs[(k + 1) % 4] + Vector3(0, y, 0), legs[k] + Vector3(0, minf(y + 4.0, h), 0), 0.5, m)
+		y += 4.0
+	# Solid core so the tower reads at a distance.
+	_box(c, Vector3(0, h / 2, 0), Vector3(w * 0.55, h, w * 0.55), _mat(col.darkened(0.35), 0.4, 0.6))
 	# Cantilever jib (truss) with the long arm over the water and the counterweight behind.
 	var jy := h + 2.0
 	var front := 52.0

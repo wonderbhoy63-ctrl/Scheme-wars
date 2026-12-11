@@ -1,12 +1,12 @@
 loaded 2s
 bounds m -7500.0 6750.0 -4500.0 4250.0
-water 67 162 2s
+water 67 162 3s
 roads 41298
 decks 123 15s
 green/plaza unions 18s
-ground/water/green 133s
-buildings 79289 143s
-points 144s
-parking 75184 153s
-tiles 1992 20.3 MB 153s
-minimap 3562 2187 156s
+ground/water/green 128s
+buildings 79241 138s
+points 139s
+parking 75186 148s
+tiles 1992 20.3 MB 148s
+minimap 3562 2187 151s

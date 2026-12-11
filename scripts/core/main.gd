@@ -35,7 +35,8 @@ func _ready() -> void:
 
 	# Start on the quay at Clydebank, next to the Titan crane.
 	var titan: Vector3 = city.landmark("titan_crane")
-	var spawn_pos: Vector3 = city.find_open_spot(titan + Vector3(-12, 0, -22), 0.7, 80.0)
+	# A wide-open bit of quay, so the cutscene cameras have room.
+	var spawn_pos: Vector3 = city.find_open_spot(titan + Vector3(-10, 0, -30), 6.0, 120.0)
 
 	spawner = VehicleSpawner.new()
 	spawner.name = "Vehicles"

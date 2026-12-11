@@ -42,8 +42,10 @@ func _ready() -> void:
 	Game.in_cutscene = true
 	if Game.touch:
 		Game.touch.set_enabled(false)
+	if Game.hud:
+		Game.hud.set_hud_visible(false)
 	var vp := get_viewport().get_visible_rect().size
-	_bar_h = vp.y * 0.12
+	_bar_h = vp.y * 0.15
 	_top = _bar(Vector2(0, -_bar_h), vp.x)
 	_bottom = _bar(Vector2(0, vp.y), vp.x)
 	var tw := create_tween().set_parallel()
@@ -62,15 +64,15 @@ func _ready() -> void:
 	_speaker = Label.new()
 	_speaker.add_theme_font_size_override("font_size", 24)
 	_speaker.add_theme_color_override("font_color", Color(0.95, 0.8, 0.45))
-	_speaker.position = Vector2(vp.x * 0.1, vp.y - _bar_h + 8)
+	_speaker.position = Vector2(vp.x * 0.1, vp.y - _bar_h + 4)
 	_speaker.size = Vector2(vp.x * 0.8, 30)
 	_speaker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_speaker)
 	_line = Label.new()
-	_line.add_theme_font_size_override("font_size", 28)
+	_line.add_theme_font_size_override("font_size", 26)
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_line.position = Vector2(vp.x * 0.1, vp.y - _bar_h + 38)
-	_line.size = Vector2(vp.x * 0.8, _bar_h - 40)
+	_line.position = Vector2(vp.x * 0.08, vp.y - _bar_h + 32)
+	_line.size = Vector2(vp.x * 0.84, _bar_h - 32)
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_line)
 
@@ -171,6 +173,8 @@ func _end() -> void:
 		_prev_cam.make_current()
 	_cam.queue_free()
 	Game.in_cutscene = false
+	if Game.hud:
+		Game.hud.set_hud_visible(true)
 	if Game.touch:
 		Game.touch.set_enabled(true)
 	finished.emit()

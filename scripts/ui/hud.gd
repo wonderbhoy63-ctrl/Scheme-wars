@@ -158,6 +158,13 @@ func _build_texts() -> void:
 	_vehicle_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
+## Hide the gameplay HUD (minimap, money, stars...) for cutscenes.
+func set_hud_visible(on: bool) -> void:
+	for c in _root.get_children():
+		if c != _pause_panel and c != _hotwire_panel and c != _loading:
+			(c as CanvasItem).visible = on
+
+
 ## Make the HUD root fill the screen (it was 0x0 in v0.1, piling the HUD into a corner).
 func _fit_root() -> void:
 	_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
