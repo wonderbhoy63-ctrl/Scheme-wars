@@ -898,6 +898,50 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 		props.add(p + Vector3(0, 0.6, 0), Vector3(0.9, 1.4, 2.2), Color(0.4, 0.3, 0.25), 0.0)
 		props.add(p + Vector3(0, 1.45, 0.5), Vector3(0.25, 0.4, 0.25), Color(0.55, 0.3, 0.2), 0.0)
 		props.add(p + Vector3(0, 1.45, -0.5), Vector3(0.25, 0.4, 0.25), Color(0.55, 0.3, 0.2), 0.0)
+	# Quaysides: black railings, mooring bollards and lamp standards along the Clyde and docks.
+	if d.has("quay"):
+		var qd: Array = d.quay
+		var qpoles: Array = []
+		var qarms: Array = []
+		var qheads: Array = []
+		var acc_b := 0.0
+		var acc_l := 12.0
+		var qi := 0
+		var rail := Color(0.07, 0.08, 0.08)
+		while qi + 4 < qd.size():
+			var a := Vector3(qd[qi] * 0.1, 0, qd[qi + 1] * 0.1)
+			var b := Vector3(qd[qi + 2] * 0.1, 0, qd[qi + 3] * 0.1)
+			qi += 5
+			var L := a.distance_to(b)
+			if L < 0.5:
+				continue
+			var dir := (b - a) / L
+			var yaw := atan2(-dir.z, dir.x)
+			var mid := (a + b) * 0.5
+			props.add(mid + Vector3(0, 1.05, 0), Vector3(L, 0.06, 0.06), rail, yaw)
+			props.add(mid + Vector3(0, 0.55, 0), Vector3(L, 0.04, 0.04), rail, yaw)
+			var t := 0.0
+			while t < L:
+				props.add(a + dir * t + Vector3(0, 0.55, 0), Vector3(0.07, 1.1, 0.07), rail, yaw)
+				t += 2.4
+			acc_b += L
+			acc_l += L
+			if acc_b > 18.0:
+				acc_b = 0.0
+				props.add(mid + Vector3(0, 0.3, 0), Vector3(0.45, 0.6, 0.45), Color(0.05, 0.05, 0.05), yaw)
+				props.add(mid + Vector3(0, 0.65, 0), Vector3(0.6, 0.12, 0.6), Color(0.05, 0.05, 0.05), yaw)
+			if acc_l > 30.0:
+				acc_l = 0.0
+				var lb := Basis(Vector3.UP, yaw + PI * 0.5)
+				qpoles.append(Transform3D(Basis(), mid + Vector3(0, 4.0, 0)))
+				qarms.append(Transform3D(lb, mid + Vector3(0, 7.9, 0) + lb * Vector3(0, 0, -0.7)))
+				var hp := mid + Vector3(0, 7.85, 0) + lb * Vector3(0, 0, -1.3)
+				qheads.append(Transform3D(lb, hp))
+				rec.lamps.append(origin + hp)
+		if not qpoles.is_empty():
+			_add_multimesh(rec, origin, _meshes.pole, qpoles, [], 260.0)
+			_add_multimesh(rec, origin, _meshes.arm, qarms, [], 200.0)
+			_add_multimesh(rec, origin, _meshes.lamp_head, qheads, [], 400.0)
 	for fb in rec.get("facade", []):
 		props.add(fb[0], fb[1], fb[2], fb[3])
 	for sc in rec.get("shop_clutter", []):
