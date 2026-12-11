@@ -1,0 +1,162 @@
+class_name VehicleModel
+extends RefCounted
+## Builds a low-poly vehicle model from boxes and cylinders (placeholder art).
+## Replace with real models later: keep the same node layout (a "body" node that
+## leans, and wheel pivots stored in the "wheels" meta) and Vehicle keeps working.
+
+const VIS_RANGE := 260.0
+
+
+static func _m(color: Color, metallic := 0.0, rough := 0.8, emission := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.metallic = metallic
+	m.roughness = rough
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = emission
+	return m
+
+
+static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	mi.visibility_range_end = VIS_RANGE
+	parent.add_child(mi)
+	return mi
+
+
+static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Model"
+	var body := Node3D.new()
+	body.name = "Body"
+	root.add_child(body)
+	var size: Vector3 = def.size
+	var w := size.x
+	var h := size.y
+	var l := size.z
+	var wr: float = def.wheel_r
+	var paint := _m(color, 0.35, 0.3)
+	var glass := _m(Color(0.07, 0.09, 0.11), 0.2, 0.08)
+	var trim := _m(Color(0.08, 0.08, 0.08), 0.0, 0.7)
+	var head := _m(Color(1.0, 0.97, 0.85), 0.0, 0.3, 2.0)
+	var tail := _m(Color(0.9, 0.05, 0.05), 0.0, 0.3, 0.6)
+	var clearance := wr * 0.55
+	var wheels: Array = []
+
+	match type_id:
+		"motorbike":
+			_box(body, Vector3(0.25, 0.35, 1.3), Vector3(0, wr + 0.2, 0), paint)
+			_box(body, Vector3(0.35, 0.22, 0.5), Vector3(0, wr + 0.5, -0.2), paint)          # tank
+			_box(body, Vector3(0.3, 0.12, 0.6), Vector3(0, wr + 0.5, 0.35), trim)            # seat
+			_box(body, Vector3(0.7, 0.06, 0.06), Vector3(0, wr + 0.75, -0.6), trim)          # bars
+			_box(body, Vector3(0.18, 0.18, 0.08), Vector3(0, wr + 0.55, -0.8), head)
+			_box(body, Vector3(0.16, 0.08, 0.05), Vector3(0, wr + 0.45, 0.68), tail)
+			# Rider (shown only while ridden).
+			var rider := Node3D.new()
+			rider.name = "Rider"
+			rider.visible = false
+			body.add_child(rider)
+			var jacket := _m(Color(0.15, 0.2, 0.3))
+			_box(rider, Vector3(0.42, 0.6, 0.26), Vector3(0, wr + 1.05, 0.2), jacket).rotation.x = -0.35
+			_box(rider, Vector3(0.26, 0.28, 0.28), Vector3(0, wr + 1.5, 0.0), _m(Color(0.1, 0.1, 0.12), 0.3, 0.2))
+			_box(rider, Vector3(0.5, 0.18, 0.5), Vector3(0, wr + 0.6, 0.3), _m(Color(0.12, 0.13, 0.2)))
+			root.set_meta("rider", rider)
+			wheels.append(_wheel(root, Vector3(0, wr, -0.75), wr, 0.12, true))
+			wheels.append(_wheel(root, Vector3(0, wr, 0.75), wr, 0.14, false))
+		"bus":
+			var lower := h - clearance
+			_box(body, Vector3(w, lower, l), Vector3(0, clearance + lower * 0.5, 0), paint)
+			_box(body, Vector3(w + 0.04, lower * 0.32, l * 0.86), Vector3(0, clearance + lower * 0.62, 0.3), glass)
+			_box(body, Vector3(w * 0.9, lower * 0.45, 0.06), Vector3(0, clearance + lower * 0.62, -l * 0.5), glass)
+			_box(body, Vector3(w, lower * 0.18, l * 0.3), Vector3(0, clearance + lower * 0.2, 0), _m(Color(0.95, 0.8, 0.15)))
+			_box(body, Vector3(w * 0.7, 0.25, 0.05), Vector3(0, clearance + lower * 0.92, -l * 0.5 - 0.01), _m(Color(1, 0.6, 0.1), 0, 0.5, 2.0))
+			_lights(body, w, clearance + 0.5, l, head, tail)
+			for z in [-l * 0.33, l * 0.3]:
+				wheels.append(_wheel(root, Vector3(-w * 0.5 + 0.1, wr, z), wr, 0.35, z < 0))
+				wheels.append(_wheel(root, Vector3(w * 0.5 - 0.1, wr, z), wr, 0.35, z < 0))
+		"van":
+			var lower2 := h - clearance
+			_box(body, Vector3(w, lower2, l * 0.78), Vector3(0, clearance + lower2 * 0.5, l * 0.11), paint)
+			_box(body, Vector3(w, lower2 * 0.55, l * 0.22), Vector3(0, clearance + lower2 * 0.275, -l * 0.39), paint)
+			_box(body, Vector3(w * 0.96, lower2 * 0.42, l * 0.2), Vector3(0, clearance + lower2 * 0.72, -l * 0.36), glass)
+			_box(body, Vector3(w + 0.02, 0.5, l * 0.5), Vector3(0, clearance + lower2 * 0.55, l * 0.15), _m(Color(0.85, 0.4, 0.1)))
+			_lights(body, w, clearance + 0.45, l, head, tail)
+			wheels.append_array(_four_wheels(root, w, l, wr))
+		_:
+			# Cars: lower body, glass cabin, roof.
+			var lower_h := h * 0.42
+			var cab_frac: float = def.cabin
+			var cab_h := h - lower_h - clearance
+			_box(body, Vector3(w, lower_h, l), Vector3(0, clearance + lower_h * 0.5, 0), paint)
+			var cab_z := l * 0.06 if type_id != "cab" else l * 0.02
+			_box(body, Vector3(w * 0.88, cab_h * 0.82, l * cab_frac), Vector3(0, clearance + lower_h + cab_h * 0.41, cab_z), glass)
+			_box(body, Vector3(w * 0.9, 0.08, l * cab_frac * 0.92), Vector3(0, clearance + lower_h + cab_h * 0.84, cab_z), paint)
+			_box(body, Vector3(w + 0.02, 0.12, l + 0.02), Vector3(0, clearance + 0.12, 0), trim)  # bumpers/skirt
+			_lights(body, w, clearance + lower_h * 0.7, l, head, tail)
+			if type_id == "cab":
+				_box(body, Vector3(0.55, 0.16, 0.22), Vector3(0, clearance + lower_h + cab_h * 0.95, cab_z - 0.4), _m(Color(1.0, 0.65, 0.1), 0, 0.5, 2.5))
+			if type_id == "police":
+				var blue := _m(Color(0.05, 0.15, 0.6))
+				var yellow := _m(Color(0.9, 0.85, 0.05))
+				for k in 8:
+					var z := -l * 0.45 + k * l * 0.9 / 7.0
+					var m: Material = blue if k % 2 == 0 else yellow
+					_box(body, Vector3(w + 0.03, 0.28, l * 0.9 / 8.0), Vector3(0, clearance + lower_h * 0.5, z), m)
+				var red_l := _box(body, Vector3(0.45, 0.14, 0.22), Vector3(-0.28, clearance + lower_h + cab_h * 0.95, cab_z), _m(Color(1, 0.1, 0.1), 0, 0.5, 4.0))
+				var blue_l := _box(body, Vector3(0.45, 0.14, 0.22), Vector3(0.28, clearance + lower_h + cab_h * 0.95, cab_z), _m(Color(0.1, 0.3, 1), 0, 0.5, 4.0))
+				root.set_meta("siren", [red_l, blue_l])
+			wheels.append_array(_four_wheels(root, w, l, wr))
+	root.set_meta("body", body)
+	root.set_meta("wheels", wheels)
+	root.set_meta("brake_mat", tail)
+	return root
+
+
+static func _lights(body: Node3D, w: float, y: float, l: float, head: Material, tail: Material) -> void:
+	for side in [-1.0, 1.0]:
+		_box(body, Vector3(0.3, 0.14, 0.05), Vector3(side * (w * 0.5 - 0.25), y, -l * 0.5 - 0.01), head)
+		_box(body, Vector3(0.28, 0.14, 0.05), Vector3(side * (w * 0.5 - 0.22), y, l * 0.5 + 0.01), tail)
+
+
+static func _four_wheels(root: Node3D, w: float, l: float, wr: float) -> Array:
+	var out: Array = []
+	for z in [-l * 0.32, l * 0.32]:
+		for side in [-1.0, 1.0]:
+			out.append(_wheel(root, Vector3(side * (w * 0.5 - 0.12), wr, z), wr, 0.24, z < 0))
+	return out
+
+
+static func _wheel(root: Node3D, pos: Vector3, r: float, width: float, front: bool) -> Dictionary:
+	var pivot := Node3D.new()
+	pivot.position = pos
+	root.add_child(pivot)
+	var spin := Node3D.new()
+	pivot.add_child(spin)
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = r
+	cyl.bottom_radius = r
+	cyl.height = width
+	cyl.radial_segments = 10
+	cyl.rings = 1
+	var mi := MeshInstance3D.new()
+	mi.mesh = cyl
+	mi.rotation.z = PI * 0.5
+	mi.material_override = _m(Color(0.07, 0.07, 0.07), 0.0, 0.9)
+	mi.visibility_range_end = VIS_RANGE * 0.6
+	spin.add_child(mi)
+	# Hub cap so wheel spin is visible.
+	var hub := BoxMesh.new()
+	hub.size = Vector3(width + 0.02, r * 0.9, r * 0.25)
+	var hmi := MeshInstance3D.new()
+	hmi.mesh = hub
+	hmi.material_override = _m(Color(0.6, 0.6, 0.62), 0.6, 0.4)
+	hmi.visibility_range_end = VIS_RANGE * 0.4
+	spin.add_child(hmi)
+	return {"node": spin, "pivot": pivot, "front": front}

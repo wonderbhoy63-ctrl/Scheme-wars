@@ -1,0 +1,71 @@
+# The Scheme: design document (v0.2)
+
+An original open-world crime drama for Android, set in a stylised Glasgow.
+All characters, gangs, brands and businesses are invented. Real place names are
+used for geography only.
+
+## Engine decision
+Godot 4.8 (Mobile renderer, Vulkan) instead of Unity. Unity can't be installed
+or licensed in the cloud session that builds the game, but Godot can. That means
+every build is compiled, run and screenshot-tested before it reaches you.
+Folders follow the original spec: `scripts/{core,player,vehicles,ai,missions,ui,world,save}`.
+Data lives in plain GDScript data classes (Godot's equivalent of ScriptableObjects),
+for example `scripts/world/city_data.gd` and `scripts/vehicles/vehicle_data.gd`.
+
+## Protagonist
+**Davie Reid**, late 20s, bearded ex-courier from Dalmuir, Clydebank. His late
+da owed the Moran firm £60,000, and Big Tam Moran has passed the debt to Davie.
+His wee sister Shannon is the leverage.
+
+## Arc
+- **Hook:** Davie's courier van is nicked with a Moran package in the back. He chases it through the West End.
+- **Rising action:** debt collecting, getaway driving, robberies and a nightclub break-in. The work gets nastier.
+- **Twist:** DS Alan Kerr, the bent detective who keeps "warning him off", invented the debt with Tam Moran so he'd have a deniable driver. Davie's da found out, and that's why he died.
+- **Finale:** a shootout at the shipyards, then a boat chase down the Clyde at dusk. Davie chooses: hand the evidence to the press, or take the money and run.
+
+## Tone and content (mature)
+- Adult story with strong language, stylised violence and robberies.
+- A settings toggle reduces violence and swearing.
+- Dialogue is written in Glaswegian voice and slang, readable with subtitles.
+- Street types include neds (tracksuits, aggressive, will mug or square up to you) and goths (black clothes, hang about Kelvingrove and the Merchant City steps). Ordinary punters, students, buskers and so on make up the rest.
+- **Football derby:** two fictional rival Glasgow clubs, East End Rovers (green and white hoops) and Govan Athletic (royal blue). On derby days rival fans brawl in the streets, as a random event and in one mission beat. Real club names and crests are left out (trademarks), and so is sectarian or religious abuse (Play Store hate-speech policy). There's plenty of banter and swearing.
+- **Girder**, a fictional orange fizzy drink, "Made in Scotland. Fae scrap." It appears on billboards and shop fronts, and later in vending machines as a health pick-up. Irn-Bru itself is a registered trademark, so the game uses a parody brand.
+
+## Missions (6 main, plus a special)
+1. Stolen van chase through the West End (tutorial)
+2. Debt collection round the Merchant City (intimidation and timed driving)
+3. Getaway from a Finnieston warehouse, with a police chase over the Clyde
+4. Stealth break-in at an East End nightclub
+5. Subway pursuit with a boarding sequence
+6. Finale: shipyard shootout and boat chase at dusk
+
+**Special mission, "The Duke's Hat":** drunk students nick the traffic cone off the Duke's head. Chase them through the city centre, get the cone back and put it back on the Duke before the polis arrive.
+
+Side activities: taxi fares, street racing, package delivery, vigilante patrol,
+landmark photography, pub darts, and shop and bookie robberies.
+
+## Map
+The current build uses a stylised 2 km grid of districts. The next step replaces
+it with **real Glasgow street and building data from OpenStreetMap** (© OpenStreetMap
+contributors, ODbL; the credit goes in the game's credits screen). That covers
+Partick and the West End to Glasgow Green, and the Gorbals and Govan up to the M8.
+Dalmuir is about 9 km west of the centre, so it can't be in the same real-scale map.
+It stays as Davie's home in the story, reached by a short train-ride cutscene.
+
+## Graphics target and honest limits
+GTA IV-level visuals came from hundreds of artists hand-modelling every street.
+This project is code-generated, so it can't match that by itself. The plan is to
+get as close as possible on a mid-range phone:
+- Real map layout and building footprints
+- Textured facades with normal maps (CC0 sandstone, brick and glass)
+- Better street props, wet-road reflections, sky and fog, and post-processing
+- Proper character and vehicle models (CC0 and Mixamo) to replace the box placeholders
+
+## Milestones
+1. **Done (v0.1):** the city, on-foot movement, driving 6 vehicle types, touch, keyboard and gamepad controls, HUD, minimap, day/night, weather, hotwire, pause/settings menu.
+2. Real Glasgow map from OpenStreetMap, plus the graphics overhaul.
+3. Traffic, pedestrians (neds, goths, fans), combat and weapons.
+4. Wanted system, police and helicopter.
+5. Missions, dialogue, story and the cone mission.
+6. Economy, shops, phone, save/load.
+7. Audio and radio, then Play Store release build (AAB, signing, store listing).

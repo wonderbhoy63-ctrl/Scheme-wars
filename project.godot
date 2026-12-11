@@ -1,0 +1,51 @@
+; Engine configuration file for "The Scheme".
+; Godot 4.8 (Mobile renderer). Most input actions are created at runtime by Game (scripts/core/game.gd).
+
+config_version=5
+
+[application]
+
+config/name="The Scheme"
+config/description="An open-world crime drama set in a stylised Glasgow."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.08, 0.09, 0.1, 1)
+
+[autoload]
+
+Events="*res://scripts/core/events.gd"
+Game="*res://scripts/core/game.gd"
+
+[debug]
+
+gdscript/warnings/unused_signal=0
+gdscript/warnings/integer_division=0
+gdscript/warnings/narrowing_conversion=0
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+common/max_physics_steps_per_frame=4
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
+environment/defaults/default_clear_color=Color(0.45, 0.5, 0.55, 1)

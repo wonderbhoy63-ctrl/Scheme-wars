@@ -1,0 +1,185 @@
+extends Node
+## Global game state and service registry (autoload "Game").
+## Holds references to the main systems once the world scene has built them,
+## the in-game clock, the player's money and the user settings.
+
+const SETTINGS_PATH := "user://settings.json"
+
+# --- Service references (filled in by scenes/main.gd) -----------------------
+var player = null
+var city = null
+var hud = null
+var touch = null
+var camera_rig = null
+var weather = null
+var day_night = null
+
+# --- State -------------------------------------------------------------------
+var cash: int = 250
+## 0-5 police stars. Driven by the wanted system (later module).
+var wanted_level: int = 0
+## Hours, 0-24. The game starts on a long summer evening.
+var time_of_day: float = 18.0
+## Game minutes that pass per real second. 0.5 gives a 48-minute day.
+var minutes_per_second: float = 0.5
+## Camera look input gathered from touch drags this frame (pixels).
+var look_delta: Vector2 = Vector2.ZERO
+
+var settings := {
+	"graphics": 1,            # 0 Low, 1 Medium, 2 High
+	"fps60": false,
+	"steer_mode": "stick",    # stick, arrows, tilt
+	"left_handed": false,
+	"button_scale": 1.0,
+	"button_opacity": 0.55,
+	"look_sensitivity": 1.0,
+	"reduced_violence": false,
+	"subtitles": true,
+	"aim_assist": true,
+	"music_volume": 0.8,
+	"sfx_volume": 1.0,
+}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_input_map()
+	load_settings()
+
+
+func _process(delta: float) -> void:
+	if not get_tree().paused:
+		time_of_day = fmod(time_of_day + delta * minutes_per_second / 60.0, 24.0)
+	if Input.is_action_just_pressed("pause"):
+		toggle_pause()
+
+
+func toggle_pause() -> void:
+	if hud and hud.has_method("toggle_pause_menu"):
+		hud.toggle_pause_menu()
+
+
+func add_cash(amount: int) -> void:
+	cash = max(0, cash + amount)
+	Events.cash_changed.emit(cash)
+
+
+func clock_text() -> String:
+	var h := int(time_of_day)
+	var m := int((time_of_day - h) * 60.0)
+	return "%02d:%02d" % [h, m]
+
+
+## Darkness factor 0 (day) to 1 (night), used by lights and windows.
+func night_factor() -> float:
+	var t := time_of_day
+	# Long Scottish summer evenings: fully light 05:30-21:00, dark 23:00-04:00.
+	if t >= 5.5 and t <= 21.0:
+		return 0.0
+	if t > 21.0 and t < 23.0:
+		return (t - 21.0) / 2.0
+	if t >= 4.0 and t < 5.5:
+		return 1.0 - (t - 4.0) / 1.5
+	return 1.0
+
+
+# --- Settings ----------------------------------------------------------------
+func save_settings() -> void:
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(settings, "\t"))
+	Events.settings_changed.emit()
+
+
+func load_settings() -> void:
+	if FileAccess.file_exists(SETTINGS_PATH):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS_PATH))
+		if data is Dictionary:
+			for k in data.keys():
+				if settings.has(k):
+					settings[k] = data[k]
+	apply_settings()
+
+
+func apply_settings() -> void:
+	Engine.max_fps = 60 if settings.fps60 else 30
+	var vp := get_viewport()
+	match int(settings.graphics):
+		0:
+			vp.scaling_3d_scale = 0.6
+		1:
+			vp.scaling_3d_scale = 0.75
+		_:
+			vp.scaling_3d_scale = 0.9
+	Events.settings_changed.emit()
+
+
+# --- Input map -----------------------------------------------------------------
+## Creates every input action in code so the project file stays readable.
+## Touch buttons press these same actions (see scripts/ui/touch_controls.gd),
+## so gameplay code only ever reads Input actions.
+func _setup_input_map() -> void:
+	var keys := {
+		"move_forward": [KEY_W, KEY_UP],
+		"move_back": [KEY_S, KEY_DOWN],
+		"move_left": [KEY_A, KEY_LEFT],
+		"move_right": [KEY_D, KEY_RIGHT],
+		"jump": [KEY_SPACE],
+		"sprint": [KEY_SHIFT],
+		"interact": [KEY_F, KEY_E],
+		"accelerate": [],
+		"brake": [],
+		"handbrake": [KEY_SPACE],
+		"horn": [KEY_H],
+		"camera_left": [KEY_J],
+		"camera_right": [KEY_L],
+		"camera_up": [KEY_I],
+		"camera_down": [KEY_K],
+		"pause": [KEY_ESCAPE, KEY_P],
+		"attack": [KEY_Q],
+		"aim": [KEY_R],
+		"roll": [KEY_C],
+		"cover": [KEY_V],
+		"phone": [KEY_TAB],
+	}
+	var pad_buttons := {
+		"jump": JOY_BUTTON_A,
+		"interact": JOY_BUTTON_Y,
+		"handbrake": JOY_BUTTON_B,
+		"sprint": JOY_BUTTON_LEFT_STICK,
+		"horn": JOY_BUTTON_RIGHT_STICK,
+		"pause": JOY_BUTTON_START,
+		"attack": JOY_BUTTON_RIGHT_SHOULDER,
+		"aim": JOY_BUTTON_LEFT_SHOULDER,
+		"roll": JOY_BUTTON_B,
+		"cover": JOY_BUTTON_X,
+		"phone": JOY_BUTTON_BACK,
+	}
+	var pad_axes := {
+		"move_forward": [JOY_AXIS_LEFT_Y, -1.0],
+		"move_back": [JOY_AXIS_LEFT_Y, 1.0],
+		"move_left": [JOY_AXIS_LEFT_X, -1.0],
+		"move_right": [JOY_AXIS_LEFT_X, 1.0],
+		"camera_left": [JOY_AXIS_RIGHT_X, -1.0],
+		"camera_right": [JOY_AXIS_RIGHT_X, 1.0],
+		"camera_up": [JOY_AXIS_RIGHT_Y, -1.0],
+		"camera_down": [JOY_AXIS_RIGHT_Y, 1.0],
+		"accelerate": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
+		"brake": [JOY_AXIS_TRIGGER_LEFT, 1.0],
+	}
+	for action in keys.keys():
+		if not InputMap.has_action(action):
+			InputMap.add_action(action, 0.2)
+		for k in keys[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			InputMap.action_add_event(action, ev)
+	for action in pad_buttons.keys():
+		var jb := InputEventJoypadButton.new()
+		jb.button_index = pad_buttons[action]
+		InputMap.action_add_event(action, jb)
+	for action in pad_axes.keys():
+		var jm := InputEventJoypadMotion.new()
+		jm.axis = pad_axes[action][0]
+		jm.axis_value = pad_axes[action][1]
+		InputMap.action_add_event(action, jm)

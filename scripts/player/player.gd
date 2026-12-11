@@ -1,0 +1,246 @@
+class_name Player
+extends CharacterBody3D
+## Davie Reid: on-foot movement, jumping and vaulting low walls, entering and
+## driving vehicles, health and armour, respawning.
+
+const WALK_SPEED := 2.8
+const RUN_SPEED := 6.8
+const JUMP_VELOCITY := 5.2
+const GRAVITY := 18.0
+const ENTER_RANGE := 4.5
+const HOSPITAL := Vector3(780, 0.5, -688)   # Royal Infirmary, by the cathedral
+
+var model: CharacterModel
+var vehicle: Vehicle = null
+var nearby_vehicle: Vehicle = null
+var health := 100.0
+var armour := 0.0
+var max_health := 100.0
+var dead := false
+
+var _shape: CollisionShape3D
+var _interact_cd := 0.0
+var _scan_timer := 0.0
+var _last_district := ""
+
+
+func _ready() -> void:
+	add_to_group("player")
+	Game.player = self
+	collision_layer = 4
+	collision_mask = 1 | 2
+	floor_snap_length = 0.3
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.33
+	cap.height = 1.8
+	_shape = CollisionShape3D.new()
+	_shape.shape = cap
+	_shape.position.y = 0.9
+	add_child(_shape)
+	model = CharacterModel.new()
+	add_child(model)
+
+
+func _physics_process(dt: float) -> void:
+	_interact_cd -= dt
+	if dead:
+		return
+	if vehicle:
+		_drive(dt)
+	else:
+		_on_foot(dt)
+	_scan_timer -= dt
+	if _scan_timer <= 0.0:
+		_scan_timer = 0.25
+		_update_district()
+		if vehicle == null:
+			_find_nearby_vehicle()
+
+
+# --- On foot -------------------------------------------------------------------
+func _on_foot(dt: float) -> void:
+	var input := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+	var yaw := 0.0
+	if Game.camera_rig:
+		yaw = Game.camera_rig.yaw
+	var cam_fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var cam_right := Vector3(cos(yaw), 0, -sin(yaw))
+	var dir := cam_right * input.x + cam_fwd * input.y
+	var strength := minf(1.0, input.length())
+	var sprint := Input.is_action_pressed("sprint")
+	# On a stick, a light push walks and a full push jogs; sprint runs flat out.
+	var target_speed := lerpf(WALK_SPEED, 4.6, clampf((strength - 0.6) / 0.4, 0.0, 1.0)) * strength
+	if sprint:
+		target_speed = RUN_SPEED * strength
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	var desired := dir.normalized() * target_speed
+	var accel := 12.0 if is_on_floor() else 2.5
+	hv = hv.lerp(desired, clampf(accel * dt, 0.0, 1.0))
+	velocity.x = hv.x
+	velocity.z = hv.z
+	if is_on_floor():
+		if Input.is_action_just_pressed("jump"):
+			velocity.y = JUMP_VELOCITY
+			if _low_wall_ahead(hv):
+				# Vault: extra lift and a push forward.
+				velocity.y = 6.4
+				velocity += hv.normalized() * 1.5
+	else:
+		velocity.y -= GRAVITY * dt
+	move_and_slide()
+	if hv.length() > 0.3:
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(-hv.x, -hv.z), clampf(dt * 10.0, 0.0, 1.0))
+	model.set_motion(hv.length(), not is_on_floor())
+
+	if Input.is_action_just_pressed("interact") and nearby_vehicle and _interact_cd <= 0.0:
+		enter_vehicle(nearby_vehicle)
+	if global_position.y < CityData.WATER_Y + 0.5:
+		_fished_out()
+
+
+func _low_wall_ahead(hv: Vector3) -> bool:
+	if hv.length() < 0.5:
+		return false
+	var space := get_world_3d().direct_space_state
+	var f := hv.normalized()
+	var low := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.6, 0), global_position + Vector3(0, 0.6, 0) + f * 1.0, 1 | 2)
+	var high := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.7, 0), global_position + Vector3(0, 1.7, 0) + f * 1.2, 1 | 2)
+	return not space.intersect_ray(low).is_empty() and space.intersect_ray(high).is_empty()
+
+
+func _find_nearby_vehicle() -> void:
+	var best: Vehicle = null
+	var best_d := ENTER_RANGE
+	for v in get_tree().get_nodes_in_group("vehicles"):
+		var d := global_position.distance_to((v as Node3D).global_position)
+		if d < best_d:
+			best_d = d
+			best = v
+	nearby_vehicle = best
+
+
+# --- Vehicles -----------------------------------------------------------------
+func enter_vehicle(v: Vehicle) -> void:
+	if v.health <= 0.0:
+		Events.notify.emit("That motor's knackered.", 2.0)
+		return
+	if v.driver != null:
+		return
+	if v.locked:
+		if Game.hud and Game.hud.has_method("start_hotwire"):
+			Game.hud.start_hotwire(v)
+		return
+	vehicle = v
+	nearby_vehicle = null
+	v.set_driver(self)
+	_shape.disabled = true
+	model.visible = false
+	velocity = Vector3.ZERO
+	if v.is_bike() and v.get_node("Model").has_meta("rider"):
+		(v.get_node("Model").get_meta("rider") as Node3D).visible = true
+	_interact_cd = 0.5
+	Events.player_entered_vehicle.emit(v)
+
+
+func exit_vehicle() -> void:
+	if vehicle == null:
+		return
+	var v := vehicle
+	var size: Vector3 = v.def.size
+	# UK cars: the driver sits on the right, so get out on the right if there's room.
+	var spots := [v.global_basis.x * (size.x * 0.5 + 0.7), -v.global_basis.x * (size.x * 0.5 + 0.7), v.global_basis.z * (size.z * 0.5 + 1.0)]
+	var exit_pos: Vector3 = v.global_position + spots[0]
+	var space := get_world_3d().direct_space_state
+	for s in spots:
+		var q := PhysicsRayQueryParameters3D.create(v.global_position + Vector3(0, 1.0, 0), v.global_position + Vector3(0, 1.0, 0) + s, 1 | 2, [v.get_rid()])
+		if space.intersect_ray(q).is_empty():
+			exit_pos = v.global_position + s
+			break
+	if v.is_bike() and v.get_node("Model").has_meta("rider"):
+		(v.get_node("Model").get_meta("rider") as Node3D).visible = false
+	v.set_driver(null)
+	vehicle = null
+	global_position = Vector3(exit_pos.x, maxf(exit_pos.y, v.global_position.y) + 0.1, exit_pos.z)
+	model.rotation.y = v.global_rotation.y
+	_shape.disabled = false
+	model.visible = true
+	_interact_cd = 0.5
+	Events.player_exited_vehicle.emit(v)
+
+
+func _drive(_dt: float) -> void:
+	var v := vehicle
+	global_position = v.global_position
+	var steer := Input.get_axis("move_left", "move_right")
+	if Game.settings.steer_mode == "tilt" and OS.has_feature("mobile"):
+		steer = clampf(Input.get_accelerometer().y / 5.0, -1.0, 1.0)
+	v.steer_input = steer
+	v.throttle = maxf(Input.get_action_strength("accelerate"), Input.get_action_strength("move_forward"))
+	v.brake = maxf(Input.get_action_strength("brake"), Input.get_action_strength("move_back"))
+	v.handbrake = Input.is_action_pressed("handbrake")
+	if Input.is_action_just_pressed("horn"):
+		v.horn()
+	if Input.is_action_just_pressed("interact") and _interact_cd <= 0.0:
+		exit_vehicle()
+		return
+	if v.global_position.y < CityData.WATER_Y - 0.5:
+		exit_vehicle()
+		_fished_out()
+
+
+# --- Health ---------------------------------------------------------------------
+func take_damage(amount: float) -> void:
+	if dead:
+		return
+	var absorbed := minf(armour, amount * 0.7)
+	armour -= absorbed
+	health -= amount - absorbed
+	if health <= 0.0:
+		health = 0.0
+		_die()
+
+
+func heal(amount: float) -> void:
+	health = minf(max_health, health + amount)
+
+
+func _die() -> void:
+	dead = true
+	if vehicle:
+		exit_vehicle()
+	Events.player_died.emit()
+	Events.notify.emit("WASTED... well, nearly. Patched up at the Royal Infirmary.", 4.0)
+	await get_tree().create_timer(2.5).timeout
+	respawn(HOSPITAL)
+	Game.add_cash(-min(Game.cash, 100))
+
+
+func respawn(at: Vector3) -> void:
+	dead = false
+	health = max_health
+	global_position = at
+	velocity = Vector3.ZERO
+	Events.player_respawned.emit()
+
+
+func _fished_out() -> void:
+	# Drop the player back on the nearest quay.
+	var z := 98.0 if global_position.z < (CityData.RIVER_NORTH + CityData.RIVER_SOUTH) * 0.5 else 202.0
+	global_position = Vector3(global_position.x, 0.5, z)
+	velocity = Vector3.ZERO
+	Events.notify.emit("Ye fell in the Clyde! Dragged yourself out, soakin'.", 3.0)
+
+
+func _update_district() -> void:
+	var p := global_position
+	var dname := ""
+	var park := CityData.park_at(p.x, p.z)
+	if not park.is_empty():
+		dname = park.name
+	elif CityData.is_river(p.z):
+		dname = "River Clyde"
+	else:
+		dname = CityData.district_at(p.x, p.z).name
+	if dname != _last_district:
+		_last_district = dname
+		Events.district_changed.emit(dname)
