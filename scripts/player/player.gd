@@ -19,6 +19,7 @@ var dead := false
 
 var _shape: CollisionShape3D
 var _interact_cd := 0.0
+var _punch_cd := 0.0
 var _scan_timer := 0.0
 var _last_district := ""
 
@@ -60,6 +61,7 @@ func _physics_process(dt: float) -> void:
 	if _scan_timer <= 0.0:
 		_scan_timer = 0.25
 		_update_district()
+		model.set_scarf(Game.scarf_on())
 		if vehicle == null:
 			_find_nearby_vehicle()
 
@@ -101,6 +103,9 @@ func _on_foot(dt: float) -> void:
 
 	if Input.is_action_just_pressed("interact") and nearby_vehicle and _interact_cd <= 0.0:
 		enter_vehicle(nearby_vehicle)
+	_punch_cd -= dt
+	if Input.is_action_just_pressed("attack") and _punch_cd <= 0.0:
+		_punch()
 	if global_position.y < CityData.WATER_Y + 0.5:
 		_fished_out()
 
@@ -199,6 +204,32 @@ func _drive(_dt: float) -> void:
 	if v.global_position.y < CityData.WATER_Y - 0.5:
 		exit_vehicle()
 		_fished_out()
+
+
+# --- Fighting ------------------------------------------------------------------
+func _punch() -> void:
+	_punch_cd = 0.45
+	model.punch()
+	var best: NPC = null
+	var best_d := 2.3
+	for n in get_tree().get_nodes_in_group("npc"):
+		var npc: NPC = n
+		var to := npc.global_position - global_position
+		to.y = 0
+		var d := to.length()
+		# Hit whoever is closest; Mick turns to face them (easier on a phone).
+		if d < best_d:
+			best = npc
+			best_d = d
+	if best:
+		# Turn to face them so it looks right.
+		var to2 := best.global_position - global_position
+		model.rotation.y = atan2(-to2.x, -to2.z)
+		await get_tree().create_timer(0.1).timeout
+		if is_instance_valid(best):
+			best.hit(global_position)
+	elif Game.audio:
+		Game.audio.play("step", -14.0, 0.6)
 
 
 # --- Health ---------------------------------------------------------------------

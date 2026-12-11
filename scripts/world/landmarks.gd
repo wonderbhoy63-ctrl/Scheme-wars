@@ -7,6 +7,7 @@ extends RefCounted
 ## City Chambers - come from the real map data.)
 
 static var duke_cone: Node3D = null
+static var chip_boat_pos := Vector3.ZERO
 
 
 static func build(city: CityStreamer) -> void:
@@ -18,6 +19,11 @@ static func build(city: CityStreamer) -> void:
 	# Finnieston: the black one on the quay by the SEC.
 	_crane(root, city.landmark("finnieston_crane"), 44.0, deg_to_rad(-12.0), Color(0.1, 0.11, 0.11), "")
 	_duke(root, city.landmark("duke_statue"))
+	# McMoanagle's: a fictional fish-and-chip boat moored on the Forth and
+	# Clyde Canal by the Clydebank shopping centre. Canal runs about 20 deg
+	# north of east here.
+	chip_boat_pos = city.geo(-4.4015, 55.90258)
+	_chip_boat(root, chip_boat_pos, deg_to_rad(20.0))
 
 
 static func _mat(c: Color, metal := 0.0, rough := 0.8, emit := 0.0) -> StandardMaterial3D:
@@ -141,7 +147,7 @@ static func _duke(root: Node3D, p: Vector3) -> void:
 	head.material_override = bronze
 	head.position = Vector3(0, 7.1, 0.2)
 	s.add_child(head)
-	# The cone. Of course. (Mission "The Duke's Hat" knocks it off and puts it back.)
+	# The cone. Of course. (Mission "Keep the Heid" knocks it off and puts it back.)
 	var cone_node := Node3D.new()
 	cone_node.position = Vector3(0, 7.35, 0.2)
 	s.add_child(cone_node)
@@ -172,3 +178,88 @@ static func _duke(root: Node3D, p: Vector3) -> void:
 	cs.position.y = 1.7
 	body.add_child(cs)
 	s.add_child(body)
+
+
+## A wee canal boat turned chippy: white hull, red stripe, deck cabin with
+## steamed-up glowing portholes, a fryer chimney, fairy lights and a sign.
+static func _chip_boat(root: Node3D, p: Vector3, yaw: float) -> void:
+	var b := Node3D.new()
+	b.name = "ChipBoat"
+	b.position = Vector3(p.x, -2.0, p.z)
+	b.rotation.y = yaw
+	root.add_child(b)
+	var white := _mat(Color(0.92, 0.92, 0.88), 0.0, 0.5)
+	var red := _mat(Color(0.7, 0.08, 0.07), 0.0, 0.5)
+	var navy := _mat(Color(0.08, 0.12, 0.25), 0.0, 0.6)
+	var wood := _mat(Color(0.42, 0.28, 0.16), 0.0, 0.9)
+	var glow := _mat(Color(1.0, 0.78, 0.45), 0.0, 0.4, 2.2)
+	var chrome := _mat(Color(0.75, 0.76, 0.78), 0.9, 0.25)
+	var L := 22.0
+	var W := 4.6
+	# Hull (long axis = local X) with tapered bow.
+	_box(b, Vector3(0, 0.4, 0), Vector3(L, 1.8, W), navy)
+	_box(b, Vector3(0, 1.45, 0), Vector3(L, 0.3, W + 0.05), red)
+	for i in 4:
+		var t := float(i + 1) / 4.0
+		_box(b, Vector3(L * 0.5 + t * 1.6 - 0.4, 0.5 + t * 0.35, 0), Vector3(1.6, 1.8 - t * 0.6, W * (1.0 - t * 0.22)), navy)
+	_box(b, Vector3(0, 1.62, 0), Vector3(L + 0.2, 0.08, W + 0.2), wood)
+	# Cabin: the chip shop.
+	_box(b, Vector3(-1.0, 3.0, 0), Vector3(15.0, 2.7, W - 0.6), white)
+	_box(b, Vector3(-1.0, 4.45, 0), Vector3(15.6, 0.25, W - 0.2), red)
+	for i in 7:
+		for sgn in [-1.0, 1.0]:
+			var port := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.38
+			cm.bottom_radius = 0.38
+			cm.height = 0.1
+			port.mesh = cm
+			port.material_override = glow
+			port.position = Vector3(-7.4 + i * 2.1, 3.2, sgn * (W - 0.6) * 0.5)
+			port.rotation.x = PI * 0.5
+			b.add_child(port)
+	# Serving hatch on the towpath side, with a counter.
+	_box(b, Vector3(1.5, 3.0, -(W - 0.6) * 0.5 - 0.02), Vector3(3.2, 1.3, 0.06), glow)
+	_box(b, Vector3(1.5, 2.3, -(W - 0.6) * 0.5 - 0.3), Vector3(3.4, 0.1, 0.6), chrome)
+	# Fryer chimney and a wheelhouse at the stern.
+	_box(b, Vector3(3.5, 5.2, 0.8), Vector3(0.5, 1.4, 0.5), chrome)
+	_box(b, Vector3(-9.5, 2.6, 0), Vector3(2.4, 2.0, W - 1.2), white)
+	# Fairy lights along the cabin roof.
+	for i in 16:
+		var bulb := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.07
+		sm.height = 0.14
+		bulb.mesh = sm
+		bulb.material_override = _mat([Color(1, 0.3, 0.3), Color(0.3, 1, 0.4), Color(1, 0.9, 0.3), Color(0.4, 0.6, 1)][i % 4], 0.0, 0.5, 4.0)
+		bulb.position = Vector3(-8.2 + i * 1.08, 4.65 + 0.12 * sin(i * 1.3), -(W - 0.2) * 0.5)
+		b.add_child(bulb)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.75, 0.45)
+	lamp.light_energy = 2.0
+	lamp.omni_range = 9.0
+	lamp.position = Vector3(1.5, 3.2, -W)
+	b.add_child(lamp)
+	# Sign boards on both sides of the cabin roof.
+	for sgn in [-1.0, 1.0]:
+		var board := _box(b, Vector3(-1.0, 5.15, sgn * 0.2), Vector3(9.0, 1.1, 0.12), red)
+		var l3 := Label3D.new()
+		l3.text = "McMOANAGLE'S\nFish & Chip Boat"
+		l3.font_size = 120
+		l3.pixel_size = 0.006
+		l3.outline_size = 10
+		l3.modulate = Color(1, 0.95, 0.8)
+		l3.position = Vector3(0, 0, sgn * 0.07)
+		l3.rotation.y = 0.0 if sgn > 0.0 else PI
+		board.add_child(l3)
+	# Mooring gangplank to the towpath.
+	_box(b, Vector3(1.5, 1.7, -W * 0.5 - 1.2), Vector3(1.2, 0.08, 2.4), wood)
+	# Solid so you can't walk through it.
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(L + 2.0, 6.0, W)
+	cs.shape = bs
+	cs.position = Vector3(0.5, 2.5, 0)
+	body.add_child(cs)
+	b.add_child(body)

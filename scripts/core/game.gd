@@ -14,6 +14,7 @@ var camera_rig = null
 var weather = null
 var day_night = null
 var audio = null
+var voice = null
 
 ## True while a cutscene is playing (player input is ignored).
 var in_cutscene := false
@@ -27,6 +28,8 @@ var cash: int = 250
 var wanted_level: int = 0
 ## Hours, 0-24. The game starts on a long summer evening.
 var time_of_day: float = 18.0
+## Days since the start of the game. Day 0 is a Saturday: derby day (see Football).
+var day: int = 0
 ## Game minutes that pass per real second. 0.5 gives a 48-minute day.
 var minutes_per_second: float = 0.5
 ## Camera look input gathered from touch drags this frame (pixels).
@@ -45,6 +48,7 @@ var settings := {
 	"aim_assist": true,
 	"music_volume": 0.8,
 	"sfx_volume": 1.0,
+	"voices": true,           # spoken dialogue (text-to-speech placeholder)
 }
 
 
@@ -105,9 +109,31 @@ func _input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if not get_tree().paused:
-		time_of_day = fmod(time_of_day + delta * minutes_per_second / 60.0, 24.0)
+		var t := time_of_day + delta * minutes_per_second / 60.0
+		if t >= 24.0:
+			day += 1
+			_on_new_day()
+		time_of_day = fmod(t, 24.0)
 	if Input.is_action_just_pressed("pause"):
 		toggle_pause()
+
+
+const WEEKDAYS := ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+
+
+func weekday_name() -> String:
+	return WEEKDAYS[posmod(day, 7)]
+
+
+## Mick wears his Clovers scarf from morning till late on match days only.
+func scarf_on() -> bool:
+	return Football.is_match_day(day) and time_of_day >= 8.0
+
+
+func _on_new_day() -> void:
+	var f := Football.fixture_on(day)
+	if not f.is_empty():
+		Events.notify.emit("MATCH DAY: %s" % Football.describe(f), 5.0)
 
 
 func toggle_pause() -> void:
@@ -123,7 +149,16 @@ func add_cash(amount: int) -> void:
 func clock_text() -> String:
 	var h := int(time_of_day)
 	var m := int((time_of_day - h) * 60.0)
-	return "%02d:%02d" % [h, m]
+	return "%s %02d:%02d" % [weekday_name().substr(0, 3), h, m]
+
+
+func skip_hours(hours: float) -> void:
+	var t := time_of_day + hours
+	while t >= 24.0:
+		t -= 24.0
+		day += 1
+		_on_new_day()
+	time_of_day = t
 
 
 ## Darkness factor 0 (day) to 1 (night), used by lights and windows.

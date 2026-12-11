@@ -210,6 +210,8 @@ func set_objective(text: String) -> void:
 
 ## Queue a subtitle line: speaker name in caps, then the line.
 func say(speaker: String, text: String, seconds := 3.5) -> void:
+	if Game.voice:
+		Game.voice.say(speaker, text)
 	text = Game.clean_text(text)
 	_subtitle_queue.append({"speaker": speaker, "text": text, "t": seconds})
 
@@ -288,7 +290,7 @@ func _build_pause_menu() -> void:
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 12)
 	scroll.add_child(grid)
-	var items := ["resume", "graphics", "fps", "steer", "hand", "bsize", "opacity", "profanity", "subs", "weather", "time", "help", "quit"]
+	var items := ["resume", "graphics", "fps", "steer", "hand", "bsize", "opacity", "profanity", "voices", "subs", "weather", "time", "help", "quit"]
 	for id in items:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(0, 64)
@@ -327,6 +329,7 @@ func _refresh_menu() -> void:
 	_pause_buttons.bsize.text = "Button size: %d%%" % int(round(float(s.button_scale) * 100))
 	_pause_buttons.opacity.text = "Button opacity: %d%%" % int(round(float(s.button_opacity) * 100))
 	_pause_buttons.profanity.text = "Reduced violence & swearing: %s" % ("On" if s.reduced_violence else "Off")
+	_pause_buttons.voices.text = "Character voices: %s" % ("On" if s.get("voices", true) else "Off")
 	_pause_buttons.subs.text = "Subtitles: %s" % ("On" if s.subtitles else "Off")
 	_pause_buttons.weather.text = "Weather: %s" % (str(w.state).capitalize() if w else "-")
 	_pause_buttons.time.text = "Skip 3 hours (now %s)" % Game.clock_text()
@@ -361,13 +364,15 @@ func _on_menu(id: String) -> void:
 			s.button_opacity = ops[(j + 1) % ops.size()]
 		"profanity":
 			s.reduced_violence = not s.reduced_violence
+		"voices":
+			s.voices = not bool(s.get("voices", true))
 		"subs":
 			s.subtitles = not s.subtitles
 		"weather":
 			if Game.weather:
 				Game.weather.cycle()
 		"time":
-			Game.time_of_day = fmod(Game.time_of_day + 3.0, 24.0)
+			Game.skip_hours(3.0)
 		"help":
 			if Game.using_gamepad:
 				notify("CONTROLLER - Left stick: move/steer.  Right stick: camera.  A: jump.  Click left stick: run.  Y: enter/exit car.  RT: gas.  LT: brake/reverse.  B: handbrake.  Click right stick: horn.  Start: pause.", 10.0)

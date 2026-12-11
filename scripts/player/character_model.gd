@@ -76,6 +76,15 @@ func _sph(parent: Node3D, radius: float, pos: Vector3, m: Material, scale_ := Ve
 	return _mesh(parent, sp, pos, m, scale_)
 
 
+var _scarf: Node3D
+
+
+## Football scarf on or off (match days only, see Football / Game.scarf_on()).
+func set_scarf(on: bool) -> void:
+	if _scarf:
+		_scarf.visible = on
+
+
 var _l_shin: Node3D
 var _r_shin: Node3D
 var _l_fore: Node3D
@@ -101,6 +110,8 @@ func _build() -> void:
 	_cap(_torso, 0.2, 0.2, Vector3(0, 0.05, 0), m_trousers, Vector3(1.08, 0.5, 0.7))  # hips / belt
 	_cap(_torso, 0.06, 0.12, Vector3(0, 0.7, 0), m_skin)                                # neck
 	# Glasgow Clovers scarf: green and white hoops round the neck, one end hanging down.
+	_scarf = Node3D.new()
+	_torso.add_child(_scarf)
 	var green := _mat("scarf_green", Color(0.05, 0.5, 0.22))
 	var white := _mat("scarf_white", Color(0.92, 0.92, 0.9))
 	for k in 4:
@@ -109,9 +120,9 @@ func _build() -> void:
 		ring.outer_radius = 0.115
 		ring.rings = 12
 		ring.ring_segments = 6
-		_mesh(_torso, ring, Vector3(0, 0.62 + k * 0.03, 0), green if k % 2 == 0 else white, Vector3(1.0, 0.5, 0.95))
+		_mesh(_scarf, ring, Vector3(0, 0.62 + k * 0.03, 0), green if k % 2 == 0 else white, Vector3(1.0, 0.5, 0.95))
 	for k in 6:
-		_part(_torso, Vector3(0.1, 0.06, 0.03), Vector3(-0.08, 0.55 - k * 0.06, -0.15), green if k % 2 == 0 else white)
+		_part(_scarf, Vector3(0.1, 0.06, 0.03), Vector3(-0.08, 0.55 - k * 0.06, -0.15), green if k % 2 == 0 else white)
 	# Head: rounded skull, ears, nose, short hair and Mick's beard.
 	var head := Node3D.new()
 	head.position = Vector3(0, 0.87, 0)
@@ -166,6 +177,14 @@ func _build() -> void:
 			_r_shin = shin
 
 
+var _punch_t := 0.0
+
+
+## Throw a right hook (animation only; Player does the hit test).
+func punch() -> void:
+	_punch_t = 0.32
+
+
 ## speed: horizontal m/s. airborne: jumping or falling.
 func set_motion(speed: float, airborne: bool) -> void:
 	_speed = speed
@@ -203,5 +222,14 @@ func _process(delta: float) -> void:
 	_r_shin.rotation.x = lerpf(_r_shin.rotation.x, -(maxf(0.0, swing) * 1.3 * knee + 0.05), delta * 15.0)
 	_l_fore.rotation.x = lerpf(_l_fore.rotation.x, 0.25 + knee * 0.5, delta * 10.0)
 	_r_fore.rotation.x = lerpf(_r_fore.rotation.x, 0.25 + knee * 0.5, delta * 10.0)
+	if _punch_t > 0.0:
+		_punch_t -= delta
+		# Wind up, then the arm shoots forward at shoulder height.
+		var k := 1.0 - _punch_t / 0.32
+		_r_arm.rotation.x = 1.55 if k > 0.25 else -0.3
+		_r_fore.rotation.x = 0.1 if k > 0.25 else 1.4
+		_torso.rotation.y = -0.35 if k > 0.25 else 0.25
+	else:
+		_torso.rotation.y = lerpf(_torso.rotation.y, 0.0, delta * 10.0)
 	_l_arm.rotation.x = lerpf(_l_arm.rotation.x, -arm_swing, delta * 15.0)
 	_r_arm.rotation.x = lerpf(_r_arm.rotation.x, arm_swing, delta * 15.0)

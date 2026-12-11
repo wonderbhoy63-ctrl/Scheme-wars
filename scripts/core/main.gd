@@ -10,6 +10,9 @@ func _ready() -> void:
 	var audio := AudioManager.new()
 	audio.name = "Audio"
 	add_child(audio)
+	var voice := VoiceManager.new()
+	voice.name = "Voice"
+	add_child(voice)
 	var hud := HUD.new()
 	add_child(hud)
 	# Let the loading screen draw before the heavy work starts.
@@ -73,7 +76,7 @@ func _ready() -> void:
 	_opening_scene(hud)
 
 
-## Prologue "The Titan" (storyboard in docs/STORY.md).
+## Prologue "Whit's Fur Ye'll No' Go By Ye" (storyboard in docs/STORY.md).
 func _opening_scene(hud: HUD) -> void:
 	await get_tree().create_timer(0.8).timeout
 	var titan: Vector3 = city.landmark("titan_crane")
@@ -97,5 +100,41 @@ func _opening_scene(hud: HUD) -> void:
 	]
 	await Cutscene.play(self, shots)
 	Events.district_changed.emit("Clydebank")
+	_clyde_built(hud)
+
+
+## Chapter 1 "Clyde Built", opening beat: the TV licence man (punch tutorial).
+## The van chase follows in the missions update.
+func _clyde_built(hud: HUD) -> void:
+	hud.notify("CHAPTER 1\nCLYDE BUILT")
+	var mick: Vector3 = Game.player.global_position
+	var fwd: Vector3 = -Game.player.model.global_basis.z
+	fwd.y = 0
+	fwd = fwd.normalized()
+	var man := NPC.new()
+	man.setup(Color(0.95, 0.85, 0.05), Color(0.12, 0.12, 0.14), "TV LICENCE MAN")
+	add_child(man)
+	var start: Vector3 = city.find_open_spot(mick + fwd * 9.0, 0.8, 20.0)
+	man.global_position = start
+	man.walk_to = mick + (start - mick).normalized() * 1.4
+	man.face = Game.player
+	await get_tree().create_timer(2.0).timeout
+	hud.say("TV LICENCE MAN", "Afternoon, sir. TV Licensing. Ye're due three hunner. Cash.", 4.0)
+	await get_tree().create_timer(4.2).timeout
+	hud.say("MICK", "I've no' got a telly, pal.", 2.5)
+	await get_tree().create_timer(2.7).timeout
+	hud.say("TV LICENCE MAN", "Then ye'll need a licence for no' havin' one. Three hunner or I'm takin' yer microwave.", 5.0)
+	var pad: bool = Game.using_gamepad
+	Events.objective_changed.emit("Punch the TV licence man (%s)" % ("RB" if pad else "the PUNCH button"))
+	await man.knocked_down
+	Game.audio.play("thud")
+	await get_tree().create_timer(1.2).timeout
+	hud.say("MICK", "Tell yer boss I've paid. In full.", 3.0)
+	await get_tree().create_timer(3.2).timeout
+	hud.say("TV LICENCE MAN", "Ye've no' heard the last o' this! I've got a CLIPBOARD!", 3.5)
+	man.get_up_and_flee(Game.player.global_position)
+	Game.add_cash(50)
+	hud.notify("+£50\nHe dropped his float")
+	await get_tree().create_timer(3.8).timeout
 	hud.say("MICK", "Right. The motor's there. Let's see whit the city's got.", 4.0)
-	Events.objective_changed.emit("Free roam: real Glasgow, Clydebank to Parkhead. Missions arrive in the next update.")
+	Events.objective_changed.emit("Free roam: real Glasgow, Clydebank to Parkhead. The van chase arrives in the missions update.")

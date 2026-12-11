@@ -13,9 +13,10 @@ Data lives in plain GDScript data classes (Godot's equivalent of ScriptableObjec
 for example `scripts/world/city_data.gd` and `scripts/vehicles/vehicle_data.gd`.
 
 ## Protagonist
-**Mick Reid**, late 20s, bearded ex-courier from Dalmuir, Clydebank, and a die-hard Glasgow Clovers fan (green and white hoops, never without his scarf). His late
-da owed the Moran firm £60,000, and Big Tam Moran has passed the debt to Mick.
-His wee sister Shannon is the leverage.
+**Mick Reid**, late 20s, bearded ex-courier from Dalmuir, Clydebank, and a die-hard Glasgow Clovers fan (green and white hoops, never without his scarf). His da Rab,
+a black-cab driver, "owes" the Moran firm £60,000, and Big Tam Moran has passed the debt to Mick.
+His Mrs, Jolene, sells pictures of her hairy toes online; his maw Senga is a school dinner lady;
+his wee sister Shannon is the leverage. Rab dies at the wheel of his cab after a sausage supper, midway through the story.
 
 ## Story
 The full plot, cast and storyboards are in `docs/STORY.md`.
@@ -23,7 +24,7 @@ The full plot, cast and storyboards are in `docs/STORY.md`.
 ## Arc (summary)
 - **Hook:** Mick's courier van is nicked with a Moran package in the back. He chases it through the West End.
 - **Rising action:** debt collecting, getaway driving, robberies and a nightclub break-in. The work gets nastier.
-- **Twist:** DS Alan Kerr, the bent detective who keeps "warning him off", invented the debt with Tam Moran so he'd have a deniable driver. Mick's da found out, and that's why he died.
+- **Twist:** the debt was paid years ago. DS Alan Kerr, the bent detective who keeps "warning him off", kept it alive with Tam Moran so they'd always have a deniable getaway driver: Rab, and now Mick.
 - **Finale:** a shootout at the shipyards, then a boat chase down the Clyde at dusk. Mick chooses: hand the evidence to the press, or take the money and run.
 
 ## Tone and content (mature)
@@ -35,14 +36,15 @@ The full plot, cast and storyboards are in `docs/STORY.md`.
 - **Girder**, a fictional orange fizzy drink, "Made in Scotland. Fae scrap." It appears on billboards and shop fronts, and later in vending machines as a health pick-up. Irn-Bru itself is a registered trademark, so the game uses a parody brand.
 
 ## Missions (6 main, plus a special)
-1. Stolen van chase through the West End (tutorial)
-2. Debt collection round the Merchant City (intimidation and timed driving)
-3. Getaway from a Finnieston warehouse, with a police chase over the Clyde
-4. Stealth break-in at an East End nightclub
-5. Subway pursuit with a boarding sequence
-6. Finale: shipyard shootout and boat chase at dusk
+Chapter titles are well-known Scottish sayings (see `docs/STORY.md`).
+1. **Clyde Built:** punch the TV licence man, then a stolen van chase through the West End (tutorial)
+2. **Gonnae No' Dae That:** debt collection round the Merchant City (intimidation and timed driving)
+3. **It's a Braw Bricht Moonlicht Nicht:** getaway from a Finnieston warehouse, with a police chase over the Clyde
+4. **Haud Yer Wheesht:** stealth break-in at an East End goth club
+5. **Gaun Yersel':** Subway pursuit with a boarding sequence
+6. **Here's Tae Us, Wha's Like Us:** finale, shipyard shootout and boat chase at dusk
 
-**Special mission, "The Duke's Hat":** drunk students nick the traffic cone off the Duke's head. Chase them through the city centre, get the cone back and put it back on the Duke before the polis arrive.
+**Special mission, "Keep the Heid":** drunk students nick the traffic cone off the Duke's head. Chase them through the city centre, get the cone back and put it back on the Duke before the polis arrive.
 
 Side activities: taxi fares, street racing, package delivery, vigilante patrol,
 landmark photography, pub darts, and shop and bookie robberies.

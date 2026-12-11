@@ -111,6 +111,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func skip() -> void:
 	_skipped = true
+	if Game.voice:
+		Game.voice.stop()
 
 
 func _run() -> void:
@@ -155,6 +157,8 @@ func _play_shot(shot: Dictionary) -> void:
 			var ln: Array = lines[idx]
 			_speaker.text = str(ln[0])
 			_line.text = Game.clean_text(str(ln[1]))
+			if Game.voice:
+				Game.voice.say(str(ln[0]), str(ln[1]))
 		await get_tree().process_frame
 		t += get_process_delta_time()
 	_speaker.text = ""

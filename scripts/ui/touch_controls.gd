@@ -48,6 +48,7 @@ func _define_buttons() -> void:
 	# anchor: "br" bottom-right, "bl" bottom-left, "tr" top-right (mirrored when left-handed)
 	_buttons = [
 		{"id": "jump", "label": "JUMP", "action": "jump", "pos": Vector2(-105, -115), "r": 58.0, "modes": ["foot"], "kind": "hold", "anchor": "br"},
+		{"id": "punch", "label": "PUNCH", "action": "attack", "pos": Vector2(-255, -235), "r": 48.0, "modes": ["foot"], "kind": "hold", "anchor": "br"},
 		{"id": "sprint", "label": "RUN", "action": "sprint", "pos": Vector2(-245, -85), "r": 46.0, "modes": ["foot"], "kind": "toggle", "anchor": "br"},
 		{"id": "enter", "label": "ENTER", "action": "interact", "pos": Vector2(-115, -265), "r": 50.0, "modes": ["foot"], "kind": "hold", "anchor": "br"},
 		{"id": "gas", "label": "GAS", "action": "accelerate", "pos": Vector2(-100, -125), "r": 72.0, "modes": ["car"], "kind": "hold", "anchor": "br"},
