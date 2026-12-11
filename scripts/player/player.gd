@@ -231,6 +231,9 @@ func _drive(_dt: float) -> void:
 	v.handbrake = Input.is_action_pressed("handbrake")
 	if Input.is_action_just_pressed("horn"):
 		v.horn()
+	if Input.is_action_just_pressed("gear"):
+		v.toggle_gear()
+		Events.notify.emit("Reverse" if v.gear < 0 else "Drive", 1.0)
 	if Input.is_action_just_pressed("interact") and _interact_cd <= 0.0:
 		exit_vehicle()
 		return

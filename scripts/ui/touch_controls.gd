@@ -58,6 +58,10 @@ func _define_buttons() -> void:
 		{"id": "horn", "label": "HORN", "action": "horn", "pos": Vector2(-380, -80), "r": 36.0, "modes": ["car"], "kind": "hold", "anchor": "br"},
 		{"id": "left", "label": "<", "action": "move_left", "pos": Vector2(105, -115), "r": 62.0, "modes": ["car_arrows"], "kind": "hold", "anchor": "bl"},
 		{"id": "right", "label": ">", "action": "move_right", "pos": Vector2(255, -115), "r": 62.0, "modes": ["car_arrows"], "kind": "hold", "anchor": "bl"},
+		{"id": "gear", "label": "D", "action": "gear", "pos": Vector2(-385, -205), "r": 38.0, "modes": ["car"], "kind": "hold", "anchor": "br"},
+		{"id": "phone", "label": "PHONE", "action": "phone", "pos": Vector2(-44, 120), "r": 34.0, "modes": ["foot", "car", "ride"], "kind": "hold", "anchor": "tr"},
+		{"id": "skip", "label": "SKIP", "action": "skip", "pos": Vector2(-110, -120), "r": 60.0, "modes": ["ride"], "kind": "hold", "anchor": "br"},
+		{"id": "rexit", "label": "EXIT", "action": "interact", "pos": Vector2(-250, -110), "r": 46.0, "modes": ["ride"], "kind": "hold", "anchor": "br"},
 		{"id": "pause", "label": "II", "action": "pause", "pos": Vector2(-44, 44), "r": 30.0, "modes": ["foot", "car"], "kind": "hold", "anchor": "tr"},
 	]
 
@@ -106,6 +110,8 @@ func _button_visible(b: Dictionary) -> bool:
 		return false
 	if b.id == "enter":
 		return Game.player != null and Game.player.nearby_vehicle != null
+	if b.id == "gear":
+		return Game.player != null and Game.player.vehicle != null and Game.player.vehicle.kind() in ["road", "boat"]
 	return true
 
 
@@ -250,7 +256,7 @@ func _set_axis(neg: String, pos: String, value: float) -> void:
 
 func _process(_delta: float) -> void:
 	# Redraw when the ENTER button appears or disappears.
-	if mode == "foot":
+	if mode != "car" or Input.is_action_just_pressed("gear"):
 		queue_redraw()
 
 
@@ -286,6 +292,11 @@ func _draw() -> void:
 		draw_circle(c, r2, fill)
 		draw_arc(c, r2, 0, TAU, 40, Color(1, 1, 1, 0.75 * alpha), 2.5, true)
 		var label: String = b.label
+		if b.id == "gear" and Game.player and Game.player.vehicle:
+			label = "R" if Game.player.vehicle.gear < 0 else "D"
+			if Game.player.vehicle.gear < 0:
+				fill = Color(0.85, 0.3, 0.1, 0.55 * alpha)
+				draw_circle(c, r2, fill)
 		if b.id == "enter" and Game.player and Game.player.nearby_vehicle and Game.player.nearby_vehicle.locked:
 			label = "STEAL"
 		var fs := int(clampf(r2 * 0.36, 14, 30))

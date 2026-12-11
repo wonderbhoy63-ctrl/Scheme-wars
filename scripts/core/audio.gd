@@ -184,6 +184,19 @@ func _noise(seconds: float, lowpass: float, decay: float, loop := false) -> Pack
 	return out
 
 
+## Sine tones summed, with a soft attack and release.
+func _tone(freqs: Array, seconds: float, amp: float) -> PackedFloat32Array:
+	var d := PackedFloat32Array()
+	d.resize(int(seconds * RATE))
+	for i in d.size():
+		var t := float(i) / RATE
+		var v := 0.0
+		for f in freqs:
+			v += sin(TAU * float(f) * t)
+		d[i] = v / float(freqs.size()) * amp * minf(1.0, t * 200.0) * minf(1.0, (seconds - t) * 200.0)
+	return d
+
+
 func _normalise(d: PackedFloat32Array, peak := 0.9) -> PackedFloat32Array:
 	var m := 0.0001
 	for x in d:
@@ -298,3 +311,23 @@ func _make_sounds() -> void:
 		var t := float(i) / RATE
 		chime[i] = (sin(TAU * 880.0 * t) * (1.0 if t < 0.1 else 0.0) + sin(TAU * 1320.0 * t) * (1.0 if t >= 0.1 else 0.0)) * exp(-t * 6.0) * 0.4
 	sfx["pickup"] = _wav(chime)
+	sfx["beep"] = _wav(_tone([1000.0], 0.45, 0.4))
+	# Phone: buzz (vibrate), ringing tone, sent "whoosh", till ka-ching.
+	var buzz := PackedFloat32Array()
+	buzz.resize(int(0.5 * RATE))
+	for i in buzz.size():
+		var t := float(i) / RATE
+		var on := 1.0 if fmod(t, 0.25) < 0.17 else 0.0
+		buzz[i] = sin(TAU * 160.0 * t) * signf(sin(TAU * 40.0 * t)) * 0.4 * on
+	sfx["buzz"] = _wav(buzz)
+	var ring := _tone([400.0, 450.0], 1.6, 0.25)
+	for i in ring.size():
+		var t := float(i) / RATE
+		if not (t < 0.4 or (t > 0.6 and t < 1.0)):
+			ring[i] = 0.0
+	sfx["ring"] = _wav(ring)
+	sfx["sent"] = _wav(_tone([880.0, 1320.0], 0.12, 0.3))
+	var till := _tone([1568.0, 2093.0], 0.5, 0.35)
+	for i in till.size():
+		till[i] *= exp(-float(i) / RATE * 6.0)
+	sfx["cash"] = _wav(till)

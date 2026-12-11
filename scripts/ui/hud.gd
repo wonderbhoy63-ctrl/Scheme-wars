@@ -254,7 +254,7 @@ func _process(delta: float) -> void:
 	# Speedometer.
 	var p = Game.player
 	if p and p.vehicle:
-		_speed.text = "%d mph" % int(absf(p.vehicle.speed) * 2.237)
+		_speed.text = "%d mph  %s" % [int(absf(p.vehicle.speed) * 2.237), "R" if p.vehicle.gear < 0 else "D"]
 	else:
 		_speed.text = ""
 	if _hotwire_panel.visible:

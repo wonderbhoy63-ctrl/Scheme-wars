@@ -16,6 +16,10 @@ var throttle := 0.0
 var brake := 0.0
 var steer_input := 0.0
 var handbrake := false
+## 1 = drive, -1 = reverse. In reverse the GAS pedal drives backwards and the
+## BRAKE pedal stops you. (Holding BRAKE at a standstill in drive still
+## creeps backwards too, as before.)
+var gear := 1
 
 var driver: Node = null
 var speed := 0.0          # signed forward speed, m/s
@@ -110,6 +114,12 @@ func set_driver(d: Node) -> void:
 	_update_headlight()
 
 
+func toggle_gear() -> void:
+	gear = -gear
+	if Game.audio:
+		Game.audio.play("click", -4.0, 0.7)
+
+
 func horn() -> void:
 	if _horn_time <= 0.0 and Game.audio:
 		Game.audio.play_at("horn", global_position, 2.0, 0.8 if float(def.size.z) > 8.0 else 1.0)
@@ -119,10 +129,24 @@ func horn() -> void:
 var _crash_cd := 0.0
 
 
+var _beep_t := 0.0
+
+
 func _physics_process(dt: float) -> void:
 	_crash_cd -= dt
 	if _asleep:
 		return
+	if gear < 0 and kind() != "plane" and kind() != "train":
+		# Reverse gear: swap the pedals.
+		var t := throttle
+		throttle = brake
+		brake = t
+		# Vans and buses beep when backing up.
+		if speed < -0.5 and float(def.size.z) > 5.0 and Game.audio:
+			_beep_t -= dt
+			if _beep_t <= 0.0:
+				_beep_t = 0.9
+				Game.audio.play_at("beep", global_position, -4.0)
 	match kind():
 		"boat":
 			_boat_physics(dt)
