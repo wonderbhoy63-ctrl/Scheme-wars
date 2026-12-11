@@ -4,3 +4,4 @@ build/
 *.jks
 export_credentials.cfg
 tools/osm/raw/
+*.apk
