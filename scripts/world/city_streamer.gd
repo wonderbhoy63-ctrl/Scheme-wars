@@ -414,10 +414,12 @@ func _build_job(job: Array) -> void:
 		var data: Dictionary = JSON.parse_string(f.get_as_text())
 		var rec := {"level": 0, "data": data, "base": [], "extras": [], "body": RID(), "shapes": [], "spots": [], "lamps": PackedVector3Array()}
 		tiles[key] = rec
+		Game.step("building map tile %d,%d" % [key.x, key.y])
 		_build_base(key, rec)
 		rec.level = 1
 	var r: Dictionary = tiles[key]
 	if level >= 2 and r.level < 2:
+		Game.step("adding street detail to tile %d,%d" % [key.x, key.y])
 		_build_extras(key, r)
 		r.level = 2
 		_refresh_registries()
@@ -606,10 +608,13 @@ func _build_base(key: Vector2i, rec: Dictionary) -> void:
 			j += 6
 		_add_mesh(rec, "base", origin, db, pave_material, true)
 	if d.has("roads"):
+		Game.step("  tile part: roads")
 		_build_roads(rec, origin, d.roads)
 	if d.has("rails"):
+		Game.step("  tile part: railways")
 		_build_rails(rec, origin, d.rails)
 	if d.has("bldg"):
+		Game.step("  tile part: buildings")
 		_build_buildings(rec, origin, d.bldg)
 
 
@@ -897,6 +902,7 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(), origin))
 	PhysicsServer3D.body_set_collision_layer(body, 1)
 	rec.body = body
+	Game.step("  tile part: shops")
 	_build_shops(rec, origin, d)
 
 	# Ground collision: the tile square, or its land triangles where there is water.
@@ -1170,6 +1176,7 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 		_add_multimesh(rec, origin, _meshes.box, props.xforms, props.colors, 260.0, true)
 	if not round_props.xforms.is_empty():
 		_add_multimesh(rec, origin, _meshes.cyl, round_props.xforms, round_props.colors, 180.0, true)
+	Game.step("  tile part: far crowds")
 	_build_crowd(rec, origin, d)
 	# Parking spots.
 	if d.has("parking"):

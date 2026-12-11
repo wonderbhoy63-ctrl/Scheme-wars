@@ -21,6 +21,7 @@ func _ready() -> void:
 
 
 func spawn(type_id: String, pos: Vector3, yaw: float, color = null, clear_parked := true) -> Vehicle:
+	Game.step("putting a %s on the road" % type_id)
 	if clear_parked:
 		# Missions and specials put vehicles where they like: move any parked car
 		# out of the way first, or the two get jammed together and wreck.
@@ -152,6 +153,7 @@ func _ghost_for(t: String) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	Game.step("making far-off parked %ss" % t)
 	mm.mesh = VehicleModel.ghost_mesh(t)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm

@@ -12,7 +12,7 @@ func _ready() -> void:
 	Game.main = self
 	# After a failed start, say where it died on a plain screen before
 	# loading anything heavy, so it can be reported even if it dies again.
-	if Game.boot_report != "":
+	if Game.boot_report != "" or Game.play_crash != "":
 		await _boot_screen()
 	Game.wanted = WantedSystem.new()
 	add_child(Game.wanted)
@@ -307,16 +307,6 @@ func _until_knocked(who: Node) -> void:
 ## Start-up recorder: once the game has run for a while, mark the start as good.
 ## If last start failed, say where on screen so it can be reported.
 func _boot_watch() -> void:
-	if Game.boot_report != "":
-		var msg := "Last time the game shut down while %s.\nSafe mode is on (Low graphics%s). Send Claude a screenshot of this." % [Game.boot_report, ", simple renderer" if int(Game.settings.safe_level) >= 2 else ""]
-		if Game.boot_log != "":
-			msg += "\n" + Game.boot_log
-		Events.notify.emit(msg, 25.0)
-	if Game.play_crash != "":
-		var m2 := "Last time the game crashed mid-game:\n%s\nSend Claude a screenshot of this." % Game.play_crash
-		if Game.boot_log != "":
-			m2 += "\n" + Game.boot_log
-		Events.notify.emit(m2, 30.0)
 	Game.crumb("running the game")
 	await get_tree().create_timer(20.0).timeout
 	Game.crumb("running")
@@ -328,36 +318,50 @@ func _boot_screen() -> void:
 	layer.layer = 50
 	add_child(layer)
 	var bg := ColorRect.new()
-	bg.color = Color(0.05, 0.06, 0.08)
+	bg.color = Color(0.25, 0.03, 0.04)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(bg)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 60
-	box.offset_right = -60
-	box.offset_top = 40
-	box.offset_bottom = -40
-	box.add_theme_constant_override("separation", 18)
+	box.offset_left = 40
+	box.offset_right = -40
+	box.offset_top = 24
+	box.offset_bottom = -24
+	box.add_theme_constant_override("separation", 10)
 	layer.add_child(box)
 	var lvl := int(Game.settings.safe_level)
-	var modes := ["", "Low graphics, no far crowds or stand-in cars", "plus plain box cars", "plus no traffic or people on the streets"]
-	var lab := Label.new()
-	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lab.add_theme_font_size_override("font_size", 30)
-	lab.text = "SCHEME WARS - START-UP CHECK\n\nLast time the game shut down while:\n    %s\n\nSafe mode %d is on: %s.\n\nPlease send Claude a screenshot of this screen, then press CARRY ON." % [Game.boot_report, lvl, modes[clampi(lvl, 0, 3)]]
+	var modes := ["off", "on: Low graphics, no far crowds or stand-in cars", "on: plus plain box cars", "on: plus no traffic or people on the streets"]
+	var head := Label.new()
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_theme_font_size_override("font_size", 26)
+	var where := Game.boot_report if Game.boot_report != "" else Game.play_crash
+	head.text = "SCHEME WARS - FAULT REPORT  (screenshot this and send it to Claude)\n%s: %s\nSafe mode %s" % [
+		"CRASHED WHILE STARTING" if Game.boot_report != "" else "CRASHED WHILE PLAYING", where, modes[clampi(lvl, 0, 3)]]
+	box.add_child(head)
+	var body := Label.new()
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 17)
+	body.add_theme_color_override("font_color", Color(1, 0.92, 0.8))
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.clip_text = true
+	var lines: Array = Array(Game.crash_trail.split("\n"))
+	var info: String = lines[0] if not lines.is_empty() else Game.device_info()
+	var steps: Array = lines.slice(1)
+	body.text = "Phone: %s\nLast things it did before it died (newest at the bottom):\n%s" % [info, "\n".join(steps.slice(maxi(0, steps.size() - 15)))]
 	if Game.boot_log != "":
-		lab.text += "\n\nLog: " + Game.boot_log
-	box.add_child(lab)
+		body.text += "\nLog: " + Game.boot_log
+	box.add_child(body)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 30)
 	box.add_child(row)
 	var go := Button.new()
-	go.text = "  CARRY ON  "
-	go.add_theme_font_size_override("font_size", 36)
+	go.text = "  GOT MY SCREENSHOT - CARRY ON  "
+	go.add_theme_font_size_override("font_size", 30)
 	row.add_child(go)
 	var normal := Button.new()
 	normal.text = "  TRY NORMAL START  "
-	normal.add_theme_font_size_override("font_size", 36)
+	normal.add_theme_font_size_override("font_size", 30)
+	normal.visible = lvl > 0
 	row.add_child(normal)
 	var done := [false]
 	go.pressed.connect(func() -> void: done[0] = true)
@@ -365,8 +369,9 @@ func _boot_screen() -> void:
 		Game.leave_safe_mode()
 		Game.save_settings()
 		done[0] = true)
-	Game.crumb("start-up check screen")
+	Game.crumb("fault report screen")
 	while not done[0]:
 		await get_tree().process_frame
 	layer.queue_free()
 	Game.boot_report = ""
+	Game.play_crash = ""

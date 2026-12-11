@@ -332,7 +332,7 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 	# merged bodies that came in with v0.13.
 	if int(Game.settings.get("safe_level", 0)) >= 2 and type_id != "motorbike":
 		if not Game.playing:
-			Game.crumb("building a plain %s" % type_id)
+			Game.step("building a plain %s" % type_id)
 		var lh := h * 0.45
 		_box(body, Vector3(w, lh, l), Vector3(0, clearance + lh * 0.5, 0), paint)
 		var ch := h - lh - clearance
@@ -348,7 +348,7 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 		return root
 
 	if not Game.playing:
-		Game.crumb("building a %s (new car shape)" % type_id)
+		Game.step("building a %s (new car shape)" % type_id)
 	match type_id:
 		"motorbike":
 			_box(body, Vector3(0.25, 0.35, 1.3), Vector3(0, wr + 0.2, 0), paint)
@@ -521,7 +521,7 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 	# One mesh per material instead of dozens of boxes (siren lamps stay
 	# separate because they flash).
 	if not Game.playing:
-		Game.crumb("joining up the %s's parts" % type_id)
+		Game.step("joining up the %s's parts" % type_id)
 	merge_meshes(body, root.get_meta("siren", []))
 	for wd in wheels:
 		merge_meshes(wd["node"], [], VIS_RANGE * 0.6)

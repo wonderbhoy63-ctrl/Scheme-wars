@@ -441,7 +441,7 @@ func _build_pause_menu() -> void:
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 12)
 	scroll.add_child(grid)
-	var items := ["resume", "graphics", "fps", "steer", "hand", "bsize", "opacity", "profanity", "voices", "subs", "weather", "time", "stuck", "help", "quit"]
+	var items := ["resume", "graphics", "fps", "steer", "hand", "bsize", "opacity", "profanity", "voices", "subs", "weather", "time", "stuck", "faults", "help", "quit"]
 	for id in items:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(0, 64)
@@ -485,6 +485,7 @@ func _refresh_menu() -> void:
 	_pause_buttons.weather.text = "Weather: %s" % (str(w.state).capitalize() if w else "-")
 	_pause_buttons.time.text = "Skip 3 hours (now %s)" % Game.clock_text()
 	_pause_buttons.stuck.text = "Ah'm stuck! (move me oot)"
+	_pause_buttons.faults.text = "Fault log (crash reports)"
 	_pause_buttons.help.text = "Controls help"
 	_pause_buttons.quit.text = "Quit game"
 
@@ -531,6 +532,9 @@ func _on_menu(id: String) -> void:
 		"stuck":
 			if Game.player:
 				Game.player.unstick(true)
+		"faults":
+			_show_faults()
+			return
 		"help":
 			if Game.using_gamepad:
 				notify("CONTROLLER - Left stick: move/steer.  Right stick: camera.  A: jump.  Click left stick: run.  Y: enter/exit car.  RT: gas.  LT: brake/reverse.  B: handbrake.  Click right stick: horn.  Start: pause.", 10.0)
@@ -719,3 +723,39 @@ class WantedStars extends Control:
 			draw_colored_polygon(pts, Color(1, 1, 1, 0.95) if filled else Color(0, 0, 0, 0.35))
 			pts.append(pts[0])
 			draw_polyline(pts, Color(0, 0, 0, 0.9), 2.0)
+
+
+## Pause menu: the last five crash reports, for screenshotting.
+func _show_faults() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 60
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	var bg := ColorRect.new()
+	bg.color = Color(0.08, 0.03, 0.04, 0.97)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 40
+	box.offset_right = -40
+	box.offset_top = 20
+	box.offset_bottom = -20
+	layer.add_child(box)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(scroll)
+	var lab := Label.new()
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lab.add_theme_font_size_override("font_size", 17)
+	var txt := Game.faults_history.replace("\n@@\n", "\n\n")
+	lab.text = "FAULT LOG (newest first)\nThis phone: %s\n\n%s" % [Game.device_info(), txt if txt != "" else "No crashes recorded. Brilliant."]
+	scroll.add_child(lab)
+	var close := Button.new()
+	close.text = "  CLOSE  "
+	close.custom_minimum_size = Vector2(0, 64)
+	close.add_theme_font_size_override("font_size", 28)
+	close.pressed.connect(layer.queue_free)
+	box.add_child(close)
+	close.grab_focus()

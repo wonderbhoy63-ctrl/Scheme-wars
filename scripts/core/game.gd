@@ -341,11 +341,12 @@ var play_crash := ""
 
 
 ## Bumped with every APK; see export_presets.cfg version/code.
-const BUILD := 20
+const BUILD := 21
 
 
 func _boot_check() -> void:
 	var prev := ""
+	var new_build := false
 	if FileAccess.file_exists(BOOT_PATH):
 		prev = FileAccess.get_file_as_string(BOOT_PATH).strip_edges()
 	Events.objective_changed.connect(func(t: String) -> void: _objective = t.substr(0, 60).replace("\n", " "))
@@ -357,18 +358,27 @@ func _boot_check() -> void:
 		settings.graphics = 1
 		save_settings()
 		apply_settings()
-		prev = ""
+		new_build = true
+	if FileAccess.file_exists(TRAIL_PATH):
+		crash_trail = FileAccess.get_file_as_string(TRAIL_PATH)
+	if FileAccess.file_exists(FAULTS_PATH):
+		faults_history = FileAccess.get_file_as_string(FAULTS_PATH)
 	if prev.begins_with("playing|"):
 		# It died mid-game while on screen (going to the background or quitting
 		# writes "paused"). Say what was happening; no safe mode for this.
 		play_crash = prev.substr(8)
 		boot_log = _last_log_errors()
+		_save_fault("CRASHED WHILE PLAYING", play_crash)
 		prev = "running"
 	if prev != "" and prev != "running" and prev != "paused":
 		boot_report = prev
 		boot_log = _last_log_errors()
-		settings.safe_level = mini(int(settings.safe_level) + 1, 3)
-		settings.graphics = 0
+		_save_fault("CRASHED WHILE STARTING", prev)
+		# An older version's crash is still shown, but a new version always
+		# gets one normal try first.
+		if not new_build:
+			settings.safe_level = mini(int(settings.safe_level) + 1, 3)
+			settings.graphics = 0
 		save_settings()
 		apply_settings()
 	safe_mode = int(settings.safe_level) >= 1
@@ -380,6 +390,59 @@ func crumb(stage: String) -> void:
 	if f:
 		f.store_string(stage)
 	print("[start-up] ", stage)
+	trace(stage.replace("playing|", ""), stage.begins_with("playing|"))
+
+
+## Fault log: the last 30 things the game did, with seconds since opening,
+## written to user://trail.txt every time so it survives a crash.
+const TRAIL_PATH := "user://trail.txt"
+const FAULTS_PATH := "user://faults.txt"
+var _trail: Array = []
+var _last_was_tick := false
+var crash_trail := ""          # the trail left by a run that crashed
+var faults_history := ""       # earlier fault reports (pause menu: Fault log)
+
+## A step worth noting: during start-up it is also the start-up stage.
+func step(what: String) -> void:
+	if playing:
+		trace(what)
+	else:
+		crumb(what)
+
+
+var _frames_seen := 0
+
+func trace(what: String, tick := false) -> void:
+	var line := "%6.1fs  %s" % [Time.get_ticks_msec() / 1000.0, what.substr(0, 140)]
+	if tick and _last_was_tick and not _trail.is_empty():
+		_trail[-1] = line
+	else:
+		_trail.append(line)
+		if _trail.size() > 30:
+			_trail.pop_front()
+	_last_was_tick = tick
+	var f := FileAccess.open(TRAIL_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(device_info() + "\n" + "\n".join(_trail))
+
+
+func device_info() -> String:
+	return "Scheme Wars v0.%d | %s | %s | %s | %s %s | mem %d MB" % [
+		BUILD, OS.get_model_name(), OS.get_name() + " " + OS.get_version(),
+		str(ProjectSettings.get_setting("rendering/renderer/rendering_method.mobile", "?")) if OS.has_feature("mobile") else str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "?")),
+		RenderingServer.get_video_adapter_vendor(), RenderingServer.get_video_adapter_name(),
+		int(OS.get_static_memory_usage() / 1048576)]
+
+
+func _save_fault(kind: String, where: String) -> void:
+	var report := "=== %s: %s ===\n%s" % [kind, where, crash_trail]
+	var old := FileAccess.get_file_as_string(FAULTS_PATH) if FileAccess.file_exists(FAULTS_PATH) else ""
+	var parts: Array = Array(old.split("\n@@\n", false))
+	parts.push_front(report)
+	faults_history = "\n@@\n".join(parts.slice(0, 5))
+	var f := FileAccess.open(FAULTS_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(faults_history)
 
 
 ## Leave safe mode (picking a graphics level by hand does this).
@@ -412,12 +475,16 @@ func _last_log_errors() -> String:
 
 ## Every few seconds of play, note what's happening, so a crash can be traced.
 func _record_tick(dt: float) -> void:
+	if _frames_seen < 900:
+		_frames_seen += 1
+		if _frames_seen % 30 == 0:
+			trace("drew frame %d (%d fps)" % [_frames_seen, Engine.get_frames_per_second()], true)
 	if not playing:
 		return
 	_ctx_timer -= dt
 	if _ctx_timer > 0.0:
 		return
-	_ctx_timer = 3.0
+	_ctx_timer = 1.0
 	crumb("playing|" + _context())
 
 

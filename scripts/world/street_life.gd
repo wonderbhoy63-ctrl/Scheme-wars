@@ -80,6 +80,7 @@ func _spot_pos(sp: Array) -> Vector3:
 
 
 func _spawn(i: int, sp: Array, at: Vector3) -> void:
+	Game.step("street life %d" % i)
 	var rec := {"nodes": [], "audio": null}
 	match String(sp[0]):
 		"piper":
