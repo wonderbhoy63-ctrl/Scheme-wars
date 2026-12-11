@@ -375,6 +375,24 @@ func recoil(amount := 1.0) -> void:
 
 func set_pose(p: String) -> void:
 	_pose = p
+	if p == "smoke" and _ember == null and _hand_r:
+		_ember = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.012
+		sm.height = 0.024
+		_ember.mesh = sm
+		var em := StandardMaterial3D.new()
+		em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		em.albedo_color = Color(1.0, 0.45, 0.1)
+		_ember.material_override = em
+		_ember.position = Vector3(0, -0.12, -0.06)
+		_hand_r.add_child(_ember)
+	elif p != "smoke" and _ember:
+		_ember.queue_free()
+		_ember = null
+
+
+var _ember: MeshInstance3D = null
 
 
 ## Speed: horizontal m/s. airborne: jumping or falling.
@@ -446,6 +464,24 @@ func _process(delta: float) -> void:
 		"phone":
 			ra = 0.4
 			rf = 2.3
+		"smoke":
+			# Draw on the fag every few seconds, otherwise hold it at the hip.
+			var drag := sin(_phase * 0.55) > 0.75
+			ra = 0.7 if drag else 0.25
+			rf = 2.4 if drag else 1.2
+			la = 0.15
+			lf = 1.4
+		"chat":
+			# Talking with the hands.
+			ra = 0.35 + sin(_phase * 2.3) * 0.25
+			rf = 1.2 + sin(_phase * 3.1) * 0.3
+			la = 0.15
+			lf = 0.4
+		"pockets":
+			ra = -0.15
+			la = -0.15
+			rf = 0.9
+			lf = 0.9
 		"hands_up":
 			ra = 3.0
 			la = 3.0

@@ -107,7 +107,7 @@ func _ready() -> void:
 			hud.hide_loading()
 			Events.district_changed.emit("Dalmuir")
 			hud.notify("Welcome back, Mick.\n77 Beardmore Place", 4.0)
-			Events.objective_changed.emit("Free roam. Green marker: 'Haste Ye Back'. Press HOME at yer close to save or change.")
+			Events.objective_changed.emit("Free roam. Green M on the map: next story mission. Blue S: specials. HOME at yer close saves.")
 			offer_haste_ye_back()
 			return
 	hud.hide_loading()
@@ -250,22 +250,17 @@ func _clyde_built(hud: HUD) -> void:
 	hud.say("MICK", "Right. The motor's there. Let's see whit the city's got.", 4.0)
 	Game.flags["chapter1_done"] = true
 	SaveGame.save()
-	Events.objective_changed.emit("Free roam. Walk into the green marker for 'Haste Ye Back' (Amsterdam away day).")
+	Events.objective_changed.emit("Free roam. Green M on the map: next story mission (Byres Road). Blue S: specials.")
 	offer_haste_ye_back()
 
 
-var _hyb_marker: MissionMarker = null
-var _hyb_blip := {}
+var board: MissionBoard = null
 
-## Puts the start marker for "Haste Ye Back" a few steps from Mick.
+## Old entry point (Haste Ye Back calls it on fail): show the mission markers.
 func offer_haste_ye_back() -> void:
-	if is_instance_valid(_hyb_marker):
-		return
-	var p: Vector3 = city.find_open_spot(Game.player.global_position + Vector3(6, 0, 6), 2.0, 40.0)
-	_hyb_marker = MissionMarker.make(self, p, "HASTE YE BACK")
-	_hyb_blip = {"pos": p, "color": Color(0.2, 0.9, 0.4), "label": "M"}
-	Game.hud.minimap.blips.append(_hyb_blip)
-	await _hyb_marker.entered
-	Game.hud.minimap.blips.erase(_hyb_blip)
-	_hyb_marker.queue_free()
-	HasteYeBack.start(self)
+	if board == null:
+		board = MissionBoard.new()
+		board.name = "MissionBoard"
+		add_child(board)
+	board.running = null
+	board.refresh()

@@ -157,6 +157,8 @@ func _finale() -> void:
 	])
 	plane.queue_free()
 	Game.add_cash(200)
+	Game.flags["done_haste_ye_back"] = true
+	SaveGame.save()
 	hud.notify("MISSION PASSED\nHASTE YE BACK\n+£200 (the boys paid ye back for the flight)", 5.0)
 	Events.objective_changed.emit("Free roam. Boats, trains and planes can all be nicked now.")
 	queue_free()

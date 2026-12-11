@@ -910,7 +910,7 @@ func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 		var out := Vector3(sin(yaw), 0, cos(yaw))
 		if not rec.has("shop_pts"):
 			rec["shop_pts"] = []
-		(rec.shop_pts as Array).append([origin + Vector3(x, 0, z) + out * 1.2, kid, nm])
+		(rec.shop_pts as Array).append([origin + Vector3(x, 0, z) + out * 1.2, kid, nm, out])
 		var w := clampf(nm.length() * 0.34 + 1.2, 3.0, 8.0)
 		var c := Vector3(x, 3.5, z) + out * 0.12
 		boards.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(w, 0.85, 0.18)), c))
@@ -937,6 +937,22 @@ func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 
 
 ## The shop front nearest p within radius: [door position, kind id, name], or [].
+## Every shop door within radius (for folk hanging about outside).
+func shops_within(p: Vector3, radius: float) -> Array:
+	var res: Array = []
+	var key := Vector2i(floori(p.x / TILE), floori(p.z / TILE))
+	var n := int(ceil(radius / TILE))
+	for dx in range(-n, n + 1):
+		for dz in range(-n, n + 1):
+			var rec = tiles.get(key + Vector2i(dx, dz))
+			if rec == null or not (rec as Dictionary).has("shop_pts"):
+				continue
+			for sp in rec.shop_pts:
+				if Vector2(sp[0].x - p.x, sp[0].z - p.z).length() < radius:
+					res.append(sp)
+	return res
+
+
 func shop_near(p: Vector3, radius: float) -> Array:
 	var best: Array = []
 	var best_d := radius

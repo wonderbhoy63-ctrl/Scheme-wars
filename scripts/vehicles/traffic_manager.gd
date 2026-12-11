@@ -20,7 +20,7 @@ func _ready() -> void:
 
 
 func target_count() -> int:
-	var n: int = [7, 13, 20][clampi(int(Game.settings.graphics), 0, 2)]
+	var n: int = [10, 18, 26][clampi(int(Game.settings.graphics), 0, 2)]
 	if Game.night_factor() > 0.6:
 		n = int(n * 0.6)
 	return n

@@ -19,6 +19,7 @@ static func build(city: CityStreamer) -> void:
 	# Finnieston: the black one on the quay by the SEC.
 	_crane(root, city.landmark("finnieston_crane"), 44.0, deg_to_rad(-12.0), Color(0.1, 0.11, 0.11), "")
 	_duke(root, city.landmark("duke_statue"))
+	_george_square(root, city.landmark("george_square"))
 	# McMoanagle's: a fictional fish-and-chip boat moored on the Forth and
 	# Clyde Canal by the Clydebank shopping centre. Canal runs about 20 deg
 	# north of east here.
@@ -179,6 +180,106 @@ static func _duke(root: Node3D, p: Vector3) -> void:
 	cs.position.y = 1.7
 	body.add_child(cs)
 	s.add_child(body)
+
+
+## George Square: the tall column in the middle with the writer on top,
+## statues on plinths round about, rows of benches, red tarmac, flagpoles
+## with Saltires. Nae real person is named; they're just "a statue".
+static func _george_square(root: Node3D, p: Vector3) -> void:
+	var s := Node3D.new()
+	s.position = p
+	root.add_child(s)
+	var stone := _mat(Color(0.62, 0.6, 0.56))
+	var dark := _mat(Color(0.5, 0.48, 0.45))
+	var bronze := _mat(Color(0.16, 0.2, 0.18), 0.6, 0.45)
+	var red := _mat(Color(0.5, 0.2, 0.17), 0.0, 0.9)
+	_box(s, Vector3(0, 0.03, 0), Vector3(70, 0.06, 46), red)
+	# Central column.
+	_box(s, Vector3(0, 1.5, 0), Vector3(5.0, 3.0, 5.0), dark)
+	_box(s, Vector3(0, 3.3, 0), Vector3(4.0, 0.6, 4.0), stone)
+	var col := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.9
+	cm.bottom_radius = 1.15
+	cm.height = 19.0
+	cm.radial_segments = 16
+	col.mesh = cm
+	col.material_override = stone
+	col.position = Vector3(0, 13.1, 0)
+	s.add_child(col)
+	_box(s, Vector3(0, 22.9, 0), Vector3(2.6, 0.6, 2.6), stone)
+	_statue_figure(s, Vector3(0, 23.2, 0), bronze, 1.5)
+	_static_box(s, Vector3(0, 1.5, 0), Vector3(5.0, 3.0, 5.0))
+	# Statues round the square.
+	for sp in [Vector3(-26, 0, -15), Vector3(26, 0, -15), Vector3(-26, 0, 15), Vector3(26, 0, 15), Vector3(-12, 0, -18), Vector3(12, 0, 18)]:
+		_box(s, sp + Vector3(0, 1.4, 0), Vector3(2.2, 2.8, 2.2), dark)
+		_box(s, sp + Vector3(0, 2.9, 0), Vector3(2.5, 0.2, 2.5), stone)
+		_statue_figure(s, sp + Vector3(0, 3.0, 0), bronze, 1.0)
+		_static_box(s, sp + Vector3(0, 1.4, 0), Vector3(2.2, 2.8, 2.2))
+	# Benches in rows facing the column.
+	var wood := _mat(Color(0.32, 0.22, 0.14))
+	var iron := _mat(Color(0.08, 0.08, 0.09), 0.5, 0.5)
+	for bx in [-18.0, -9.0, 9.0, 18.0]:
+		for bz in [-9.0, 9.0]:
+			var b := Node3D.new()
+			b.position = Vector3(bx, 0, bz)
+			b.rotation.y = 0.0 if bz < 0 else PI
+			s.add_child(b)
+			_box(b, Vector3(0, 0.45, 0), Vector3(1.8, 0.06, 0.45), wood)
+			_box(b, Vector3(0, 0.75, 0.22), Vector3(1.8, 0.4, 0.05), wood)
+			for lx in [-0.8, 0.8]:
+				_box(b, Vector3(lx, 0.22, 0), Vector3(0.06, 0.45, 0.45), iron)
+	# Flagpoles with Saltires along the City Chambers side.
+	var white := _mat(Color(0.95, 0.95, 0.95))
+	var blue := _mat(Color(0.0, 0.37, 0.72))
+	for fx in [-20.0, -7.0, 7.0, 20.0]:
+		var pole := Vector3(fx, 0, -22.5)
+		_box(s, pole + Vector3(0, 5.0, 0), Vector3(0.12, 10.0, 0.12), white)
+		var flag := Node3D.new()
+		flag.position = pole + Vector3(0.9, 9.2, 0)
+		s.add_child(flag)
+		_box(flag, Vector3.ZERO, Vector3(1.8, 1.1, 0.03), blue)
+		_box(flag, Vector3.ZERO, Vector3(2.05, 0.16, 0.04), white, 0.0, 0.55)
+		_box(flag, Vector3.ZERO, Vector3(2.05, 0.16, 0.04), white, 0.0, -0.55)
+	# Planters with wee trees at the corners.
+	var green := _mat(Color(0.18, 0.33, 0.14))
+	for c in [Vector3(-32, 0, -20), Vector3(32, 0, -20), Vector3(-32, 0, 20), Vector3(32, 0, 20)]:
+		_box(s, c + Vector3(0, 0.4, 0), Vector3(2.4, 0.8, 2.4), stone)
+		var crown := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 1.4
+		sm.height = 2.6
+		crown.mesh = sm
+		crown.material_override = green
+		crown.position = c + Vector3(0, 2.4, 0)
+		s.add_child(crown)
+
+
+## A rough standing bronze figure (scale 1 = life size-ish on a plinth).
+static func _statue_figure(parent: Node3D, base: Vector3, mat: Material, k: float) -> void:
+	_box(parent, base + Vector3(0, 0.55, 0) * k, Vector3(0.55, 1.1, 0.4) * k, mat)     # legs and coat
+	_box(parent, base + Vector3(0, 1.45, 0) * k, Vector3(0.7, 0.8, 0.45) * k, mat)     # chest
+	_box(parent, base + Vector3(0.45, 1.35, 0.1) * k, Vector3(0.18, 0.8, 0.18) * k, mat, 0.0, 0.25)
+	_box(parent, base + Vector3(-0.45, 1.35, 0) * k, Vector3(0.18, 0.8, 0.18) * k, mat, 0.0, -0.15)
+	var head := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 0.2 * k
+	sp.height = 0.42 * k
+	head.mesh = sp
+	head.material_override = mat
+	head.position = base + Vector3(0, 2.05, 0) * k
+	parent.add_child(head)
+
+
+static func _static_box(parent: Node3D, center: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	body.position = center
+	body.add_child(cs)
+	parent.add_child(body)
 
 
 ## A wee canal boat turned chippy: white hull, red stripe, deck cabin with

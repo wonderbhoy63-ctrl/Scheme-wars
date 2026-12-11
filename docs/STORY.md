@@ -26,7 +26,7 @@ rebuilt, and a man who's not as hard as he thinks he is.
 | **Deek Moran** (24) | Tam's son. Wants to be Tony Montana, is mostly a vape cloud in a Stone Island jacket. Nicks things to impress his da and always nicks the wrong thing. | "I'm a gangster, by the way." |
 | **DS Alan Kerr** | Polite Kelvinside detective who keeps "looking out for" Mick. Bent as a nine-bob note. | "Michael. Son. We're on the same side here." |
 | **Stevie "Baws" McAllister** | Mick's best pal since primary. Works nights on McMoanagle's, the fish-and-chip boat moored on the canal at Clydebank, has a theory for everything, owes everyone a tenner. | "See, that's what they WANT ye to think." |
-| **Morag** | Goth barmaid at the Merchant City's darkest pub. Knows every back door in the city. Black lipstick, wicked laugh, actual degree in architecture. | "I love a fire exit. Very underrated, a fire exit." |
+| **Amy** | Goth barmaid at the Merchant City's darkest pub, and from Chapter 4 Mick's partner in crime (playable in the heist). Black hair, leather jacket, tartan troosers. Knows every back door in the city. Black lipstick, wicked laugh, actual degree in architecture. | "I love a fire exit. Very underrated, a fire exit." |
 | **Gordy** | Mick's cousin. Glasgow Sevco fan. Terrible at football banter, great at turning up when he's not needed. | "Three-nil? Aye, but morally it wis a draw." |
 | **Thomas Ashworth** | Mick and Jolene's English neighbour across the landing. Retired geography teacher from Leeds. Grows prize dahlias on the back green, says "ever so", is learning Gaelic on his phone and loves Scotland more than most Scots. Mick flags him off every single morning. Thomas waves back, every single morning, and calls him "Michael" no matter how many times Mick asks him not to. | "Morning, Michael! Madainn mhath! Lovely drizzle today." |
 | **The TV Licence Man** | A door-to-door con man in a hi-vis vest, "selling" fake TV licences round Clydebank. | "It's the law, pal. Three hunner, cash. I take Monzo." |
@@ -77,7 +77,7 @@ At the wake Mick sits in the cab and finds an envelope taped under the seat: rec
 payment to the Morans, and a note. *"If anything happens tae me, it wisnae the supper. Well.
 Maybe a wee bit the supper. They've had their money, son. Don't let them tell ye different."*
 
-Mid-point: on the night of a goth club break-in in the East End, Mick and Morag find Tam's
+Mid-point: on the night of a goth club break-in in the East End, Mick and Amy find Tam's
 ledger. Rab Reid's name is in it, next to "**DEBT: NIL. PAID IN FULL 2019.**" Da paid it years ago.
 The firm just never stopped collecting.
 
@@ -219,11 +219,11 @@ The `scripts/missions/cutscene.gd` player runs these shot lists; the opening sce
 ### Chapter 4: "Haud Yer Wheesht" (stealth, East End goth club)
 | # | Camera | Action | Dialogue |
 |---|---|---|---|
-| 1 | Merchant City pub. Morag polishing a glass. | Mick asks for help. | **MORAG:** Tam's office is above the Coffin Club. Goth night. Wear black. **MICK:** I'm wearing a green an' white scarf. **MORAG:** Aye. That's the problem. |
+| 1 | Merchant City pub. Amy polishing a glass. | Mick asks for help. | **AMY:** Tam's office is above the Coffin Club. Goth night. Wear black. **MICK:** I'm wearing a green an' white scarf. **AMY:** Aye. That's the problem. |
 | 2 | Calton. Club queue. | Mick in borrowed eyeliner. | **MICK:** If anybody fae work sees this I'm moving tae Spain. |
 | — | *Gameplay: stealth through the club, avoid bouncers, crack Tam's office.* | | |
 | 3 | The office. Torchlight on the ledger. | Mick reads his da's entry. | **MICK:** "Paid in full. 2019." ...He paid it. He *paid* it. |
-| 4 | Close-up of the second signature. | **A. KERR.** | **MORAG:** Is that who I think it is? **MICK:** Aye. Ma pal fae the polis. |
+| 4 | Close-up of the second signature. | **A. KERR.** | **AMY:** Is that who I think it is? **MICK:** Aye. Ma pal fae the polis. |
 | 5 | The office door opens. Princess the dog trots in, then barks once. | | **MICK:** Naw. Naw, Princess. Good girl. *Please.* |
 
 ### Chapter 5: "Gaun Yersel'" (Subway pursuit)
@@ -282,3 +282,33 @@ The `scripts/missions/cutscene.gd` player runs these shot lists; the opening sce
 - Football: banter only. Nothing sectarian or religious, ever.
 - Nobody punches down. The joke is on Mick, the gangsters and the polis, never the poor.
 - Every scene ends on a laugh or a gut punch, ideally both.
+
+---
+
+## Merged additions (Scheme Wars update)
+
+The story above stays as written. These were added from the Scheme Wars brief, worked in so
+nothing contradicts it:
+
+* **Amy** is the goth who knows every back door (she replaces the old placeholder "Morag").
+  She's a pal, not a girlfriend: Mick is very much with Jolene, and the jokes depend on it.
+* **"Gie's Peace"** (between Chapters 4 and 5): a night at the Cathouse on Union Street with
+  Amy, Jolene and Stevie. The pint mini-game: carry four pints down the famous stairs by
+  tilting the phone (or the stick) to keep the tray level.
+* **"Away an' Bile Yer Heid"** (special, after "Haste Ye Back"): the amber stroll has Mick
+  stuck in traffic again. In a council van and a hi-vis, he "diverts" the band down a boat
+  slipway into the shallow end of the Clyde. Nobody is hurt, they wade out still playing,
+  and #SlipwayStroll trends. The joke is the traffic, not the people.
+* **The Buchanan Time Box** (special, any time): a red telephone box on Buchanan Street that's
+  bigger on the inside (deliberately *not* a blue police box, which is BBC-owned).
+  It sends Mick to **"Mony a Mickle Maks a Muckle"**: Clydebank, 13 March 1941. Put out
+  the street lights for the blackout, then get four weans to the shelter before the bombers
+  come. The chapter ends on the real history, told straight: 528 people killed, and of about
+  12,000 homes only 7 left undamaged. Reward: The Fourth Gallifreyan outfit (long coat,
+  fedora, daft long stripy scarf) and the ARP warden uniform.
+* **The First Minister epilogue**: if Mick finishes the finale with his behaviour bar well on
+  the GUID CUNT side (helped Thomas, the weans, the Duke, the stag), the viral clip turns into
+  the Key to the City, a by-election, a landslide and a very short speech.
+* **The airport**: the burning man stays a stag-do accident with a flaming sambuca. There is
+  no bystander called John, so the scene can't be read as being about the real 2007 attack
+  or the real people in it.

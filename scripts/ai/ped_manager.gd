@@ -6,7 +6,7 @@ extends Node
 ## Also runs street encounters ("Where ye fae?" / "Whit team?") and the
 ## amber stroll band that walks down the main road now and then.
 
-const SPAWN_MIN := 45.0
+const SPAWN_MIN := 22.0
 const SPAWN_MAX := 120.0
 const DESPAWN := 170.0
 
@@ -21,6 +21,9 @@ var _band_path := PackedVector3Array()
 var _band_s := 0.0
 var _band_player: AudioStreamPlayer3D
 var _fight_cd := 10.0
+## Folk hanging about outside shops and pubs (door key -> Array of NPCs).
+var _loiter: Dictionary = {}
+var _loiter_cd := 1.0
 
 const SCHEMES := ["Dalmuir", "Clydebank", "Yoker", "Scotstoun", "Whiteinch", "Maryhill", "Possilpark", "Springburn", "Govan", "Ibrox", "Calton", "Bridgeton", "Parkhead", "Gorbals", "Dennistoun", "Firhill"]
 const POSH := ["West End", "Kelvingrove", "Finnieston", "Garnethill", "Merchant City", "Pollokshields", "Queen's Park"]
@@ -31,7 +34,7 @@ func _ready() -> void:
 
 
 func target_count() -> int:
-	var n: int = [12, 22, 32][clampi(int(Game.settings.graphics), 0, 2)]
+	var n: int = [18, 34, 50][clampi(int(Game.settings.graphics), 0, 2)]
 	var h: float = Game.time_of_day
 	if h < 6.0 or h > 23.5:
 		n = int(n * 0.45)
@@ -94,11 +97,16 @@ func _process(dt: float) -> void:
 		if d > DESPAWN and not (n.state == "fight" and n.target == Game.player):
 			n.queue_free()
 			peds.remove_at(i)
-	if peds.size() < target_count():
+	var want := target_count() - peds.size()
+	for k in mini(want, 3):
 		_spawn(pp)
 	_encounter_cd -= 0.25
 	if _encounter_cd <= 0.0:
 		_try_encounter(pp)
+	_loiter_cd -= 0.25
+	if _loiter_cd <= 0.0:
+		_loiter_cd = 1.5
+		_update_loiterers(pp)
 	_fight_cd -= 0.25
 	if _fight_cd <= 0.0:
 		_fight_cd = 6.0
@@ -123,7 +131,7 @@ func _spawn(pp: Vector3) -> void:
 			continue   # nae walking on the motorway
 		var side := 1 if _rng.randf() < 0.5 else -1
 		var p := RoadNet.pavement_point(e, hit[1], side)
-		if cam and cam.is_position_in_frustum(p + Vector3(0, 1, 0)) and p.distance_to(pp) < 70.0:
+		if cam and cam.is_position_in_frustum(p + Vector3(0, 1, 0)) and p.distance_to(pp) < 45.0:
 			continue
 		spawn_ped(_pick_kind(), p, e, hit[1], side)
 		return
@@ -271,3 +279,105 @@ func _point_at(s: float) -> Vector3:
 			return _band_path[i - 1].lerp(_band_path[i], (s - acc) / maxf(seg, 0.01))
 		acc += seg
 	return _band_path[_band_path.size() - 1]
+
+
+# --- Folk outside shops ---------------------------------------------------------
+## Smokers outside pubs, a queue at the chippy, neds at the corner shop,
+## a granny at the bookies' door. Spawned near doors out of view, removed
+## when Mick walks off.
+func _update_loiterers(pp: Vector3) -> void:
+	var h: float = Game.time_of_day
+	var cap: int = [6, 12, 18][clampi(int(Game.settings.graphics), 0, 2)]
+	# Tidy far or broken groups.
+	var live := 0
+	for k in _loiter.keys():
+		var grp: Array = _loiter[k]
+		var keep: Array = []
+		for n in grp:
+			if is_instance_valid(n):
+				if (n as Node3D).global_position.distance_to(pp) > 110.0:
+					n.queue_free()
+				else:
+					keep.append(n)
+		if keep.is_empty():
+			_loiter.erase(k)
+		else:
+			_loiter[k] = keep
+			live += keep.size()
+	if live >= cap:
+		return
+	var cam := get_viewport().get_camera_3d()
+	var doors: Array = Game.city.shops_within(pp, 75.0)
+	doors.shuffle()
+	for sp in doors:
+		if live >= cap:
+			return
+		var p: Vector3 = sp[0]
+		var key := "%d:%d" % [int(p.x), int(p.z)]
+		if _loiter.has(key):
+			continue
+		var d := p.distance_to(pp)
+		if d < 18.0:
+			continue
+		if cam and cam.is_position_in_frustum(p + Vector3(0, 1, 0)) and d < 40.0:
+			continue
+		var kid: int = sp[1]
+		var who := _loiter_kinds(kid, h)
+		_loiter[key] = []   # mark the door even when nobody stands there
+		if who.is_empty():
+			continue
+		var out: Vector3 = sp[3] if (sp as Array).size() > 3 else Vector3.FORWARD
+		var side := out.cross(Vector3.UP)
+		var centre := p + out * 0.8
+		var grp: Array = []
+		for i in who.size():
+			var n := NPC.new()
+			n.setup_kind(who[i], _rng)
+			n.managed = true
+			n.state = "idle"
+			Game.main.add_child(n)
+			var off := side * (float(i) - (who.size() - 1) * 0.5) * 0.9 + out * _rng.randf_range(-0.2, 0.4)
+			n.global_position = Vector3(centre.x + off.x, 0.2, centre.z + off.z)
+			# Face the middle of the group (a wee blether), or the street if alone.
+			var look := centre + out * 2.0 if who.size() == 1 else centre
+			var dir := look - n.global_position
+			dir.y = 0.0
+			if dir.length() > 0.05:
+				n.model.rotation.y = atan2(-dir.x, -dir.z)
+			if kid == 0 and _rng.randf() < 0.6:
+				n.model.set_pose("smoke")
+			elif who.size() > 1:
+				n.model.set_pose("chat" if _rng.randf() < 0.5 else "pockets")
+			else:
+				n.model.set_pose("pockets")
+			grp.append(n)
+		_loiter[key] = grp
+		live += grp.size()
+
+
+## Who hangs about outside each kind of shop, by time of day.
+func _loiter_kinds(kid: int, h: float) -> Array:
+	var r := _rng.randf()
+	var night := h > 21.0 or h < 6.0
+	match kid:
+		0, 14:   # pub, club
+			if r < 0.7:
+				return ["punter", "punter"] if r < 0.35 else (["goth", "goth"] if kid == 14 else ["punter", "worker", "punter"])
+		1, 2:    # chippy, takeaway
+			if r < 0.55:
+				return ["punter", "ned"] if night else ["worker", "granny"]
+		5:       # corner shop
+			if r < 0.5:
+				return ["ned", "ned", "ned"] if r < 0.3 else ["granny"]
+		6:       # bookies
+			if r < 0.45 and not night:
+				return ["punter"] if r < 0.3 else ["granny", "punter"]
+		3, 4:    # cafe, bakery
+			if r < 0.4 and not night:
+				return ["worker"] if r < 0.2 else ["student", "student"]
+		12, 13, 16:
+			if r < 0.25 and not night:
+				return ["student"]
+	if Football.is_match_day(Game.day) and kid == 0 and h > 11.0 and h < 22.0:
+		return ["clovers", "clovers", "clovers"] if r < 0.6 else ["sevco", "sevco"]
+	return []
