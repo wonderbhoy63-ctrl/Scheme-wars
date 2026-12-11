@@ -125,12 +125,42 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 			wheels.append(_wheel(root, Vector3(0, wr, -0.75), wr, 0.12, true))
 			wheels.append(_wheel(root, Vector3(0, wr, 0.75), wr, 0.14, false))
 		"bus":
-			var lower := h - clearance
-			_box(body, Vector3(w, lower, l), Vector3(0, clearance + lower * 0.5, 0), paint)
-			_box(body, Vector3(w + 0.04, lower * 0.32, l * 0.86), Vector3(0, clearance + lower * 0.62, 0.3), glass)
-			_box(body, Vector3(w * 0.9, lower * 0.45, 0.06), Vector3(0, clearance + lower * 0.62, -l * 0.5), glass)
-			_box(body, Vector3(w, lower * 0.18, l * 0.3), Vector3(0, clearance + lower * 0.2, 0), _m(Color(0.95, 0.8, 0.15)))
-			_box(body, Vector3(w * 0.7, 0.25, 0.05), Vector3(0, clearance + lower * 0.92, -l * 0.5 - 0.01), _m(Color(1, 0.6, 0.1), 0, 0.5, 2.0))
+			# Double-decker: purple and pink with a white roof, Clyde Coaches.
+			var total := h - clearance
+			var deck := total * 0.5
+			var pink := _m(Color(0.9, 0.25, 0.55), 0.2, 0.35)
+			var white := _m(Color(0.92, 0.92, 0.9), 0.1, 0.4)
+			var dark := _m(Color(0.06, 0.06, 0.07), 0.0, 0.6)
+			_box(body, Vector3(w, total, l), Vector3(0, clearance + total * 0.5, 0), paint)
+			# Window bands on both decks, both sides, front and back.
+			_box(body, Vector3(w + 0.04, deck * 0.46, l * 0.8), Vector3(0, clearance + deck * 0.62, 0.55), glass)
+			_box(body, Vector3(w + 0.04, deck * 0.48, l * 0.93), Vector3(0, clearance + deck * 1.55, 0.1), glass)
+			_box(body, Vector3(w * 0.92, deck * 0.62, 0.06), Vector3(0, clearance + deck * 0.6, -l * 0.5 - 0.01), glass)
+			_box(body, Vector3(w * 0.92, deck * 0.5, 0.06), Vector3(0, clearance + deck * 1.55, -l * 0.5 - 0.01), glass)
+			_box(body, Vector3(w * 0.8, deck * 0.4, 0.06), Vector3(0, clearance + deck * 1.55, l * 0.5 + 0.01), glass)
+			# Pink swoosh along the sides, white roof and skirt.
+			_box(body, Vector3(w + 0.03, deck * 0.16, l * 0.98), Vector3(0, clearance + deck * 1.12, 0), pink)
+			_box(body, Vector3(w + 0.02, deck * 0.12, l * 0.98), Vector3(0, clearance + deck * 0.18, 0), pink)
+			_box(body, Vector3(w + 0.01, 0.12, l + 0.01), Vector3(0, h - 0.06, 0), white)
+			# Doors on the kerb side (left), at the front.
+			_box(body, Vector3(0.05, deck * 0.85, 1.1), Vector3(-w * 0.5 - 0.02, clearance + deck * 0.45, -l * 0.5 + 1.5), dark)
+			_box(body, Vector3(0.06, deck * 0.7, 0.03), Vector3(-w * 0.5 - 0.03, clearance + deck * 0.5, -l * 0.5 + 1.5), _m(Color(0.7, 0.7, 0.72), 0.6, 0.3))
+			# Destination blind, lit orange, plus bumper and mirrors.
+			_box(body, Vector3(w * 0.72, 0.32, 0.05), Vector3(0, clearance + deck * 0.98, -l * 0.5 - 0.03), _m(Color(1, 0.6, 0.1), 0, 0.5, 2.2))
+			_box(body, Vector3(w + 0.06, 0.3, 0.2), Vector3(0, clearance + 0.12, -l * 0.5 - 0.05), dark)
+			_box(body, Vector3(w + 0.06, 0.3, 0.2), Vector3(0, clearance + 0.12, l * 0.5 + 0.05), dark)
+			for sx in [-1.0, 1.0]:
+				_box(body, Vector3(0.1, 0.35, 0.12), Vector3(sx * (w * 0.5 + 0.18), clearance + deck * 0.85, -l * 0.5 + 0.2), dark)
+			var dest := Label3D.new()
+			dest.text = "62 FAIFLEY"
+			dest.font_size = 48
+			dest.pixel_size = 0.006
+			dest.modulate = Color(0.1, 0.05, 0.0)
+			dest.outline_size = 0
+			dest.position = Vector3(0, clearance + deck * 0.98, -l * 0.5 - 0.06)
+			dest.rotation.y = PI
+			dest.visibility_range_end = 60.0
+			body.add_child(dest)
 			_lights(body, w, clearance + 0.5, l, head, tail)
 			for z in [-l * 0.33, l * 0.3]:
 				wheels.append(_wheel(root, Vector3(-w * 0.5 + 0.1, wr, z), wr, 0.35, z < 0))

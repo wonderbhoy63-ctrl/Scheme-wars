@@ -31,9 +31,9 @@ const TYPES := {
 		"wheel_r": 0.33, "cabin": 0.0, "colors": [Color(0.8, 0.1, 0.1), Color(0.1, 0.1, 0.1), Color(0.1, 0.4, 0.8)],
 	},
 	"bus": {
-		"name": "Clyde Coaches Bus", "size": Vector3(2.6, 3.1, 11.0), "max_speed": 25.0,
-		"accel": 4.0, "brake": 12.0, "turn": 1.3, "grip": 5.0, "coast": 2.5, "health": 300.0,
-		"wheel_r": 0.5, "cabin": 0.0, "colors": [Color(0.2, 0.5, 0.25)],
+		"name": "Clyde Coaches Double-Decker", "size": Vector3(2.55, 4.3, 11.0), "max_speed": 24.0,
+		"accel": 3.6, "brake": 12.0, "turn": 1.25, "grip": 5.0, "coast": 2.5, "health": 320.0,
+		"wheel_r": 0.5, "cabin": 0.0, "colors": [Color(0.42, 0.14, 0.5)],
 	},
 	# --- Not road vehicles: "kind" picks the physics in Vehicle. ---
 	"boat": {
