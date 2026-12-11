@@ -342,7 +342,7 @@ func _fight(st: Dictionary) -> void:
 		_unblip(bl)
 
 
-## A getaway driver heads for `to`. Keep up: lose them for 10 s and it's over.
+## A getaway driver heads for `to`. Keep up: more than 220 m back for 15 s and it's over.
 ## Ends when they get there with Mick close, or the motor is wrecked.
 func _chase(st: Dictionary) -> void:
 	var v: Vehicle = actors.get(st.chase)
@@ -364,9 +364,11 @@ func _chase(st: Dictionary) -> void:
 		b.pos = v.global_position
 		var d: float = v.global_position.distance_to(Game.player.global_position)
 		_objective("%s  (%d m)" % [obj, int(d)])
-		if d > 160.0:
+		if d > 220.0:
 			lost += 0.25
-			if lost > 10.0:
+			if lost >= 5.0 and fmod(lost, 5.0) < 0.25:
+				Events.notify.emit("Ye're losin' them! Get after them!", 2.0)
+			if lost > 15.0:
 				_fail(st.get("lost_line", "They got away."))
 				break
 		else:
