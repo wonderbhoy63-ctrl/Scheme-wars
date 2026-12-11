@@ -317,7 +317,14 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 			var pink := _m(Color(0.9, 0.25, 0.55), 0.2, 0.35)
 			var white := _m(Color(0.92, 0.92, 0.9), 0.1, 0.4)
 			var dark := _m(Color(0.06, 0.06, 0.07), 0.0, 0.6)
-			_box(body, Vector3(w, total, l), Vector3(0, clearance + total * 0.5, 0), paint)
+			# Body: a tall slab with rounded roof edges front and back.
+			var hb := l * 0.5
+			var bus_prof := PackedVector2Array([
+				Vector2(-hb, clearance + 0.05), Vector2(-hb, clearance + total - 0.4),
+				Vector2(-hb + 0.12, clearance + total - 0.12), Vector2(-hb + 0.4, clearance + total),
+				Vector2(hb - 0.35, clearance + total), Vector2(hb - 0.1, clearance + total - 0.12),
+				Vector2(hb, clearance + total - 0.35), Vector2(hb, clearance + 0.05)])
+			_profile(body, bus_prof, w * 0.5, 0.05, 0.12, paint, paint, paint)
 			# Window bands on both decks, both sides, front and back.
 			_box(body, Vector3(w + 0.04, deck * 0.46, l * 0.8), Vector3(0, clearance + deck * 0.62, 0.55), glass)
 			_box(body, Vector3(w + 0.04, deck * 0.48, l * 0.93), Vector3(0, clearance + deck * 1.55, 0.1), glass)
@@ -353,10 +360,33 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 				wheels.append(_wheel(root, Vector3(w * 0.5 - 0.1, wr, z), wr, 0.35, z < 0))
 		"van":
 			var lower2 := h - clearance
-			_box(body, Vector3(w, lower2, l * 0.78), Vector3(0, clearance + lower2 * 0.5, l * 0.11), paint)
-			_box(body, Vector3(w, lower2 * 0.55, l * 0.22), Vector3(0, clearance + lower2 * 0.275, -l * 0.39), paint)
-			_box(body, Vector3(w * 0.96, lower2 * 0.42, l * 0.2), Vector3(0, clearance + lower2 * 0.72, -l * 0.36), glass)
-			_box(body, Vector3(w + 0.02, 0.5, l * 0.5), Vector3(0, clearance + lower2 * 0.55, l * 0.15), _m(Color(0.85, 0.4, 0.1)))
+			var hv := l * 0.5
+			var y0v := clearance
+			# One-piece body: short bonnet, raked windscreen, tall load box.
+			var van_prof := PackedVector2Array([
+				Vector2(-hv + 0.05, y0v + 0.03), Vector2(-hv, y0v + lower2 * 0.33),
+				Vector2(-hv + 0.2, y0v + lower2 * 0.48), Vector2(-hv + 0.75, y0v + lower2 * 0.55),
+				Vector2(-hv + 1.3, y0v + lower2 * 0.95), Vector2(-hv + 1.55, y0v + lower2),
+				Vector2(hv - 0.08, y0v + lower2), Vector2(hv, y0v + lower2 * 0.95),
+				Vector2(hv, y0v + 0.05)])
+			_profile(body, van_prof, w * 0.5, 0.06, 0.09, paint, paint, paint)
+			# Windscreen glass laid along the slope, side windows in the cab doors.
+			var ws_a := Vector2(-hv + 0.78, y0v + lower2 * 0.57)
+			var ws_b := Vector2(-hv + 1.27, y0v + lower2 * 0.93)
+			var ws_mid := (ws_a + ws_b) * 0.5
+			var ws_len := ws_a.distance_to(ws_b)
+			var ws := _box(body, Vector3(w * 0.84, 0.03, ws_len), Vector3(0, ws_mid.y + 0.03, ws_mid.x - 0.02), glass)
+			ws.rotation.x = atan2(ws_b.y - ws_a.y, ws_b.x - ws_a.x)
+			for side in [-1.0, 1.0]:
+				_box(body, Vector3(0.02, lower2 * 0.3, 0.75), Vector3(side * (w * 0.5 - 0.035), y0v + lower2 * 0.75, -hv + 1.45), glass)
+				_box(body, Vector3(0.015, lower2 * 0.62, 0.02), Vector3(side * (w * 0.5 - 0.02), y0v + lower2 * 0.5, -hv + 1.9), trim)   # door seam
+				_box(body, Vector3(0.012, lower2 * 0.75, 0.02), Vector3(side * (w * 0.5 - 0.02), y0v + lower2 * 0.45, 0.3), trim)    # sliding door
+				_box(body, Vector3(0.16, 0.12, 0.1), Vector3(side * (w * 0.5 + 0.07), y0v + lower2 * 0.62, -hv + 1.05), trim)   # mirror
+			_box(body, Vector3(w + 0.04, 0.18, 0.16), Vector3(0, y0v + 0.12, -hv - 0.02), trim)   # bumpers
+			_box(body, Vector3(w + 0.04, 0.18, 0.16), Vector3(0, y0v + 0.12, hv + 0.02), trim)
+			_box(body, Vector3(w * 0.5, lower2 * 0.12, 0.03), Vector3(0, y0v + lower2 * 0.3, -hv - 0.005), trim)   # grille
+			_box(body, Vector3(0.012, lower2 * 0.8, 0.02), Vector3(0, y0v + lower2 * 0.47, hv + 0.005), trim)        # rear doors
+			_box(body, Vector3(w - 0.05, 0.45, l * 0.5), Vector3(0, clearance + lower2 * 0.55, l * 0.15), _m(Color(0.85, 0.4, 0.1)))
 			_lights(body, w, clearance + 0.45, l, head, tail)
 			wheels.append_array(_four_wheels(root, w, l, wr))
 		_:
@@ -582,7 +612,7 @@ static func _wheel(root: Node3D, pos: Vector3, r: float, width: float, front: bo
 	cyl.top_radius = r
 	cyl.bottom_radius = r
 	cyl.height = width
-	cyl.radial_segments = 10
+	cyl.radial_segments = 16
 	cyl.rings = 1
 	var mi := MeshInstance3D.new()
 	mi.mesh = cyl
@@ -596,7 +626,7 @@ static func _wheel(root: Node3D, pos: Vector3, r: float, width: float, front: bo
 	rim.top_radius = r * 0.62
 	rim.bottom_radius = r * 0.62
 	rim.height = width + 0.02
-	rim.radial_segments = 10
+	rim.radial_segments = 14
 	rim.rings = 1
 	var rmi := MeshInstance3D.new()
 	rmi.mesh = rim

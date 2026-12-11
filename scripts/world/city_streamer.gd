@@ -280,6 +280,15 @@ func _process(delta: float) -> void:
 	for m in [building_material, road_material, pave_material, plaza_material, ground_material, path_material, grass_material, air_material]:
 		(m as ShaderMaterial).set_shader_parameter("wet", wet)
 	lamp_head_material.emission_energy_multiplier = 0.2 + night * 3.5
+	if crowd_material:
+		var hr := Game.time_of_day
+		var out := 1.0
+		if hr < 6.0 or hr > 23.5:
+			out = 0.15
+		elif hr < 8.0 or hr > 21.0:
+			out = 0.5
+		crowd_material.set_shader_parameter("crowd", out * (1.0 - wet * 0.35))
+		crowd_material.set_shader_parameter("night", night)
 	_update_signals(delta)
 
 	var cam := get_viewport().get_camera_3d()
@@ -1103,6 +1112,7 @@ func _build_extras(key: Vector2i, rec: Dictionary) -> void:
 		props.add(sc[0], sc[1], sc[2], sc[3])
 	if not props.xforms.is_empty():
 		_add_multimesh(rec, origin, _meshes.box, props.xforms, props.colors, 260.0, true)
+	_build_crowd(rec, origin, d)
 	# Parking spots.
 	if d.has("parking"):
 		var pk: Array = d.parking
@@ -1481,3 +1491,115 @@ func _update_light_pool(night: float) -> void:
 			l.light_energy = night * 2.4
 		else:
 			l.visible = false
+
+# --- Distant crowds -----------------------------------------------------------
+## Stand-in pedestrians on every pavement (see shaders/crowd.gdshader). Busy
+## in the city centre and on main streets, a few on quiet ones.
+const BUSY_DISTRICTS := ["City Centre", "Merchant City", "West End", "Finnieston", "Partick", "Clydebank", "Govan", "Shawlands", "Paisley"]
+var _crowd_mesh: ArrayMesh
+var crowd_material: ShaderMaterial
+
+
+func _person_mesh() -> ArrayMesh:
+	# Boxes with the body part in the vertex colour's red channel:
+	# 0 skin, 0.25 hair, 0.5 top, 0.75 legs, 1 shoes.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var parts := [
+		[Vector3(-0.19, 0.08, -0.08), Vector3(-0.02, 0.88, 0.08), 0.75], [Vector3(0.02, 0.08, -0.08), Vector3(0.19, 0.88, 0.08), 0.75],
+		[Vector3(-0.2, 0.0, -0.12), Vector3(-0.02, 0.09, 0.1), 1.0], [Vector3(0.02, 0.0, -0.12), Vector3(0.2, 0.09, 0.1), 1.0],
+		[Vector3(-0.21, 0.86, -0.12), Vector3(0.21, 1.46, 0.12), 0.5],
+		[Vector3(-0.3, 0.9, -0.07), Vector3(-0.21, 1.44, 0.07), 0.5], [Vector3(0.21, 0.9, -0.07), Vector3(0.3, 1.44, 0.07), 0.5],
+		[Vector3(-0.29, 0.78, -0.05), Vector3(-0.22, 0.9, 0.05), 0.0], [Vector3(0.22, 0.78, -0.05), Vector3(0.29, 0.9, 0.05), 0.0],
+		[Vector3(-0.05, 1.46, -0.05), Vector3(0.05, 1.53, 0.05), 0.0],
+		[Vector3(-0.1, 1.52, -0.11), Vector3(0.1, 1.76, 0.1), 0.0],
+		[Vector3(-0.11, 1.68, -0.12), Vector3(0.11, 1.8, 0.11), 0.25]]
+	for pt in parts:
+		var a: Vector3 = pt[0]
+		var b: Vector3 = pt[1]
+		var c := Color(float(pt[2]), 0, 0)
+		var cs := [Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, b.y, a.z), Vector3(a.x, b.y, a.z),
+			Vector3(a.x, a.y, b.z), Vector3(b.x, a.y, b.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z)]
+		var faces := [[0, 3, 2, 1, Vector3.FORWARD], [4, 5, 6, 7, Vector3.BACK], [0, 4, 7, 3, Vector3.LEFT],
+			[1, 2, 6, 5, Vector3.RIGHT], [3, 7, 6, 2, Vector3.UP], [0, 1, 5, 4, Vector3.DOWN]]
+		for f in faces:
+			var n: Vector3 = f[4]
+			for idx in [0, 1, 2, 0, 2, 3]:
+				st.set_color(c)
+				st.set_normal(n)
+				st.add_vertex(cs[f[idx]])
+	return st.commit()
+
+
+func _build_crowd(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
+	if not d.has("roads"):
+		return
+	if _crowd_mesh == null:
+		_crowd_mesh = _person_mesh()
+		crowd_material = ShaderMaterial.new()
+		crowd_material.shader = load("res://shaders/crowd.gdshader")
+		_crowd_mesh.surface_set_material(0, crowd_material)
+	var centre := origin + Vector3(TILE * 0.5, 0, TILE * 0.5)
+	var busy := district_at(centre) in BUSY_DISTRICTS
+	var gfx: int = clampi(int(Game.settings.graphics), 0, 2)
+	var dens: float = [0.5, 0.8, 1.0][gfx]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(origin) + 17
+	var xforms: Array = []
+	var custom: Array = []
+	for r in d.roads:
+		var cid: int = int(r[0])
+		if cid <= 1:
+			continue   # motorways: nobody walks there
+		var hw: float = float(r[1]) * 0.05
+		var spacing: float = 40.0
+		if cid <= 4:
+			spacing = 9.0 if busy else 22.0
+		elif cid <= 6:
+			spacing = 18.0 if busy else 40.0
+		else:
+			spacing = 30.0
+		spacing /= dens
+		var off: float = 0.6 if cid > 6 else hw + 1.85
+		var i := 2
+		while i + 3 < (r as Array).size():
+			var a := Vector3(r[i] * 0.1, 0.0, r[i + 1] * 0.1)
+			var b := Vector3(r[i + 2] * 0.1, 0.0, r[i + 3] * 0.1)
+			i += 2
+			var seg := b - a
+			var L := seg.length()
+			if L < 8.0:
+				continue
+			var dir := seg / L
+			var n := Vector3(-dir.z, 0, dir.x)
+			var count := int(L / spacing + rng.randf())
+			for k in count:
+				var side := 1.0 if rng.randf() < 0.5 else -1.0
+				var p0 := a + n * off * side
+				var fw := dir
+				if rng.randf() < 0.5:
+					p0 = b + n * off * side
+					fw = -dir
+				p0 += n * rng.randf_range(-0.4, 0.4)
+				var basis := Basis.looking_at(fw, Vector3.UP)
+				xforms.append(Transform3D(basis, p0))
+				custom.append(Color(L, rng.randf_range(1.05, 1.55), rng.randf(), rng.randf()))
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = _crowd_mesh
+	mm.instance_count = xforms.size()
+	for k in xforms.size():
+		mm.set_instance_transform(k, xforms[k])
+		mm.set_instance_custom_data(k, custom[k])
+	# Paths can run off the tile edge; give the culling box some slack.
+	mm.custom_aabb = AABB(Vector3(-60, -1, -60), Vector3(TILE + 120, 4, TILE + 120))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.position = origin
+	mmi.visibility_range_end = 260.0
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	(rec.extras as Array).append(mmi)
