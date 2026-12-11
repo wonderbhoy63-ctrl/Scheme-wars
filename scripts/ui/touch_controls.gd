@@ -64,6 +64,7 @@ func _define_buttons() -> void:
 		{"id": "phone", "label": "PHONE", "action": "phone", "pos": Vector2(-44, 120), "r": 34.0, "modes": ["foot", "car", "ride"], "kind": "hold", "anchor": "tr"},
 		{"id": "skip", "label": "SKIP", "action": "skip", "pos": Vector2(-110, -120), "r": 60.0, "modes": ["ride"], "kind": "hold", "anchor": "br"},
 		{"id": "rexit", "label": "EXIT", "action": "interact", "pos": Vector2(-250, -110), "r": 46.0, "modes": ["ride"], "kind": "hold", "anchor": "br"},
+		{"id": "radio", "label": "RADIO", "action": "radio", "pos": Vector2(-44, 196), "r": 32.0, "modes": ["car"], "kind": "hold", "anchor": "tr"},
 		{"id": "pause", "label": "II", "action": "pause", "pos": Vector2(-44, 44), "r": 30.0, "modes": ["foot", "car"], "kind": "hold", "anchor": "tr"},
 	]
 

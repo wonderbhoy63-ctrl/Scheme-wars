@@ -429,6 +429,8 @@ func _drive(_dt: float) -> void:
 	if Input.is_action_just_pressed("gear"):
 		v.toggle_gear()
 		Events.notify.emit("Reverse" if v.gear < 0 else "Drive", 1.0)
+	if Input.is_action_just_pressed("radio") and Game.radio:
+		Game.radio.cycle()
 	if Input.is_action_just_pressed("interact") and _interact_cd <= 0.0:
 		exit_vehicle()
 		return

@@ -18,6 +18,9 @@ func _ready() -> void:
 	var audio := AudioManager.new()
 	audio.name = "Audio"
 	add_child(audio)
+	var radio := Radio.new()
+	radio.name = "Radio"
+	add_child(radio)
 	var voice := VoiceManager.new()
 	voice.name = "Voice"
 	add_child(voice)
