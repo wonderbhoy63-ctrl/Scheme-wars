@@ -318,6 +318,7 @@ func _free_extras(rec: Dictionary) -> void:
 		PhysicsServer3D.free_rid(s)
 	rec.shapes = []
 	rec.spots = []
+	rec.erase("shop_pts")
 	rec.lamps = PackedVector3Array()
 	_refresh_registries()
 
@@ -907,6 +908,9 @@ func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 				nm = pick[0]
 				col = pick[1]
 		var out := Vector3(sin(yaw), 0, cos(yaw))
+		if not rec.has("shop_pts"):
+			rec["shop_pts"] = []
+		(rec.shop_pts as Array).append([origin + Vector3(x, 0, z) + out * 1.2, kid, nm])
 		var w := clampf(nm.length() * 0.34 + 1.2, 3.0, 8.0)
 		var c := Vector3(x, 3.5, z) + out * 0.12
 		boards.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(w, 0.85, 0.18)), c))
@@ -930,6 +934,24 @@ func _build_shops(rec: Dictionary, origin: Vector3, d: Dictionary) -> void:
 		(rec.extras as Array).append(lbl)
 	_shop_multimesh(rec, origin, boards, bcols, _shop_mat, 260.0)
 	_shop_multimesh(rec, origin, glass, gcols, _glass_mat, 260.0)
+
+
+## The shop front nearest p within radius: [door position, kind id, name], or [].
+func shop_near(p: Vector3, radius: float) -> Array:
+	var best: Array = []
+	var best_d := radius
+	var key := Vector2i(floori(p.x / TILE), floori(p.z / TILE))
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var rec = tiles.get(key + Vector2i(dx, dz))
+			if rec == null or not (rec as Dictionary).has("shop_pts"):
+				continue
+			for sp in rec.shop_pts:
+				var d: float = Vector2(sp[0].x - p.x, sp[0].z - p.z).length()
+				if d < best_d:
+					best_d = d
+					best = sp
+	return best
 
 
 func _shop_multimesh(rec: Dictionary, origin: Vector3, xf: Array, cols: Array, mat: Material, range_end: float) -> void:

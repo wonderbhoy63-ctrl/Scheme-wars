@@ -16,6 +16,9 @@ var riding: Vehicle = null
 var nearby_vehicle: Vehicle = null
 ## Somebody close enough to TALK to.
 var nearby_npc: NPC = null
+## A shop front close enough to go in: [door pos, kind id, name] or [].
+var nearby_shop: Array = []
+var at_home := false
 var health := 100.0
 var armour := 0.0
 var max_health := 100.0
@@ -46,6 +49,7 @@ func _ready() -> void:
 	_shape.position.y = 0.9
 	add_child(_shape)
 	model = CharacterModel.new()
+	model.apply_look(Wardrobe.look_for(Game.outfit))
 	add_child(model)
 
 
@@ -126,8 +130,13 @@ func _on_foot(dt: float) -> void:
 
 	if Input.is_action_just_pressed("interact") and nearby_vehicle and _interact_cd <= 0.0:
 		enter_vehicle(nearby_vehicle)
-	if Input.is_action_just_pressed("talk") and nearby_npc and is_instance_valid(nearby_npc) and not Game.hud.choice_open():
-		Encounter.talk(nearby_npc)
+	if Input.is_action_just_pressed("talk") and not Game.hud.choice_open():
+		if nearby_npc and is_instance_valid(nearby_npc):
+			Encounter.talk(nearby_npc)
+		elif at_home:
+			home_menu()
+		elif not nearby_shop.is_empty():
+			Shops.open(nearby_shop)
 	_punch_cd -= dt
 	_aim_t -= dt
 	if _aim_t <= 0.0 and WeaponData.is_gun(weapon):
@@ -152,6 +161,8 @@ func _low_wall_ahead(hv: Vector3) -> bool:
 
 
 func _find_nearby_npc() -> void:
+	at_home = Game.main != null and global_position.distance_to(Game.main.home_pos) < 5.0
+	nearby_shop = Game.city.shop_near(global_position, 3.2) if Game.city and not at_home else []
 	nearby_npc = null
 	var best_d := 2.8
 	for n in get_tree().get_nodes_in_group("npc"):
@@ -343,6 +354,29 @@ func _drive(_dt: float) -> void:
 	if v.global_position.y < CityData.WATER_Y - 0.5 and v.kind() != "boat":
 		exit_vehicle()
 		_fished_out()
+
+
+## 77 Beardmore Place: the close door. Save, change, kip.
+func home_menu() -> void:
+	Game.hud.ask("77 Beardmore Place", ["Change clothes", "Save the game", "Get yer heid doon (sleep 8 hours)", "Leave"], _on_home_choice, 60.0)
+
+
+func _on_home_choice(i: int) -> void:
+	match i:
+		0:
+			Wardrobe.open_home()
+		1:
+			if SaveGame.save():
+				Events.notify.emit("Game saved.", 2.0)
+		2:
+			if Game.wanted_level > 0:
+				Events.notify.emit("Ye cannae sleep wi' the polis at the door!", 2.5)
+				return
+			Game.hud.fade(2.0, Color.BLACK)
+			Game.skip_hours(8.0)
+			health = max_health
+			SaveGame.save()
+			Events.notify.emit("Slept like a wean. Game saved.", 3.0)
 
 
 # --- Fighting ------------------------------------------------------------------

@@ -66,7 +66,6 @@ func _ready() -> void:
 	var car_pos: Vector3 = city.find_open_spot(spawn_pos + Vector3(5, 0, 3), 2.6, 60.0)
 	var car := spawner.spawn("hatchback", car_pos + Vector3(0, 0.3, 0), face_yaw + PI * 0.5, Color(0.42, 0.5, 0.36))
 	car.is_player_owned = true
-	hud.minimap.blips.append({"pos": spawn_pos, "color": Color(0.3, 0.9, 0.4), "label": "H"})
 
 	var rig := CameraRig.new()
 	rig.name = "CameraRig"
@@ -83,6 +82,8 @@ func _ready() -> void:
 	add_child(phone_layer)
 	phone_layer.add_child(Phone.new())
 	home_pos = city.find_open_spot(city.landmark("dalmuir"), 1.0, 80.0)
+	hud.minimap.blips.append({"pos": home_pos, "color": Color(0.95, 0.8, 0.2), "label": "H"})
+	_build_home_door(home_pos)
 	RoadNet.load_net()
 	var traffic := TrafficManager.new()
 	traffic.name = "Traffic"
@@ -96,8 +97,41 @@ func _ready() -> void:
 	_place_pickups()
 
 	await get_tree().process_frame
+	# A saved game carries on from Mick's close in Dalmuir.
+	if SaveGame.has_save():
+		SaveGame.load_game()
+		if Game.flags.get("chapter1_done", false):
+			Game.player.global_position = home_pos + Vector3(0, 0.3, 0)
+			city.load_around(home_pos)
+			await get_tree().process_frame
+			hud.hide_loading()
+			Events.district_changed.emit("Dalmuir")
+			hud.notify("Welcome back, Mick.\n77 Beardmore Place", 4.0)
+			Events.objective_changed.emit("Free roam. Green marker: 'Haste Ye Back'. Press HOME at yer close to save or change.")
+			offer_haste_ye_back()
+			return
 	hud.hide_loading()
 	_opening_scene(hud)
+
+
+## A wee sign and a lit door at 77 Beardmore Place so you can find it.
+func _build_home_door(p: Vector3) -> void:
+	var lbl := Label3D.new()
+	lbl.text = "77 BEARDMORE PLACE\n(Mick's close)"
+	lbl.font_size = 48
+	lbl.pixel_size = 0.006
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.modulate = Color(1.0, 0.85, 0.4)
+	lbl.outline_size = 10
+	lbl.position = p + Vector3(0, 3.2, 0)
+	lbl.visibility_range_end = 60.0
+	add_child(lbl)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.75, 0.45)
+	l.light_energy = 1.5
+	l.omni_range = 6.0
+	l.position = p + Vector3(0, 2.6, 0)
+	add_child(l)
 
 
 ## Weapons, Girder and armour lying about the city. Each comes back a
@@ -214,6 +248,8 @@ func _clyde_built(hud: HUD) -> void:
 	hud.notify("+£50\nHe dropped his float")
 	await get_tree().create_timer(3.8).timeout
 	hud.say("MICK", "Right. The motor's there. Let's see whit the city's got.", 4.0)
+	Game.flags["chapter1_done"] = true
+	SaveGame.save()
 	Events.objective_changed.emit("Free roam. Walk into the green marker for 'Haste Ye Back' (Amsterdam away day).")
 	offer_haste_ye_back()
 

@@ -13,6 +13,9 @@ extends Node3D
 ##   scarf: "" | "clovers" | "sevco"
 ##   vest: "" | "hivis" | "purple" | "police"
 ##   kilt: Color or null, glasses: bool
+##   stripes: Color or null (tracksuit stripes down arms and legs)
+##   coat: Color or null (long coat to the knees), long_scarf: bool (the
+##   Fourth Gallifreyan), hat "fedora" / "tin" (ARP warden helmet)
 
 var skin := Color(0.93, 0.76, 0.66)
 var jacket := Color(0.12, 0.16, 0.22)
@@ -180,6 +183,28 @@ func _build() -> void:
 		cone.radial_segments = 12
 		_mesh(self, cone, Vector3(0, 0.78, 0), m_kilt)
 		_part(_torso, Vector3(0.1, 0.12, 0.05), Vector3(0, -0.12, -0.16 * build), _mat("sporran", Color(0.3, 0.2, 0.12)))
+	# Long coat to the knees.
+	if look.get("coat", null) != null:
+		var m_coat := _mat("coat", look.coat)
+		_cap(_torso, 0.215, 0.66, Vector3(0, 0.32, 0), m_coat, Vector3(1.18 * sw, 1.0, 0.72 * build))
+		var skirt := CylinderMesh.new()
+		skirt.top_radius = 0.22 * build
+		skirt.bottom_radius = 0.3 * build
+		skirt.height = 0.5
+		skirt.radial_segments = 12
+		_mesh(self, skirt, Vector3(0, 0.72, 0), m_coat)
+	# A daft long stripy scarf that hangs to the knees.
+	if look.get("long_scarf", false):
+		var cols := [Color(0.55, 0.25, 0.15), Color(0.85, 0.65, 0.3), Color(0.35, 0.4, 0.2), Color(0.7, 0.55, 0.45), Color(0.45, 0.2, 0.3)]
+		for k in 14:
+			var mk := _mat("ls%d" % (k % 5), cols[k % 5])
+			_part(_torso, Vector3(0.11, 0.08, 0.03), Vector3(0.1, 0.62 - k * 0.075, -0.17 * build), mk)
+			_part(_torso, Vector3(0.11, 0.08, 0.03), Vector3(-0.12, 0.6 - k * 0.07, 0.15 * build), mk)
+		for k in 5:
+			var ring2 := TorusMesh.new()
+			ring2.inner_radius = 0.06
+			ring2.outer_radius = 0.12
+			_mesh(_torso, ring2, Vector3(0, 0.6 + k * 0.025, 0), _mat("ls%d" % k, cols[k]), Vector3(1, 0.5, 1))
 	# Team scarf.
 	var team: String = look.get("scarf", "clovers")
 	_scarf = Node3D.new()
@@ -248,6 +273,30 @@ func _build() -> void:
 		"tammy":
 			_sph(head, 0.15, Vector3(0, 0.1, 0.0), _mat("cap", Color(0.1, 0.25, 0.15)), Vector3(1.1, 0.4, 1.1))
 			_sph(head, 0.03, Vector3(0, 0.17, 0), _mat("pom", Color(0.8, 0.1, 0.1)))
+		"fedora":
+			var m_f := _mat("cap", look.get("hat_col", Color(0.3, 0.18, 0.12)))
+			var brim := CylinderMesh.new()
+			brim.top_radius = 0.24
+			brim.bottom_radius = 0.24
+			brim.height = 0.015
+			_mesh(head, brim, Vector3(0, 0.1, 0), m_f)
+			var crown := CylinderMesh.new()
+			crown.top_radius = 0.11
+			crown.bottom_radius = 0.135
+			crown.height = 0.13
+			_mesh(head, crown, Vector3(0, 0.17, 0), m_f)
+		"tin":
+			var m_t := _mat("cap", Color(0.2, 0.22, 0.18))
+			var dome := SphereMesh.new()
+			dome.radius = 0.16
+			dome.height = 0.16
+			dome.is_hemisphere = true
+			_mesh(head, dome, Vector3(0, 0.08, 0), m_t)
+			var brim2 := CylinderMesh.new()
+			brim2.top_radius = 0.21
+			brim2.bottom_radius = 0.21
+			brim2.height = 0.012
+			_mesh(head, brim2, Vector3(0, 0.08, 0), m_t)
 		"police":
 			var m_p := _mat("cap", Color(0.04, 0.05, 0.1))
 			var cyl := CylinderMesh.new()
@@ -267,6 +316,10 @@ func _build() -> void:
 		fore.position = Vector3(0, -0.31, 0)
 		arm.add_child(fore)
 		_cap(fore, 0.06 * build, 0.3, Vector3(0, -0.13, 0), m_jacket)
+		if look.get("stripes", null) != null:
+			var m_st := _mat("stripes", look.stripes)
+			_part(arm, Vector3(0.018, 0.3, 0.03), Vector3(0.066 * side * build, -0.15, 0), m_st)
+			_part(fore, Vector3(0.016, 0.27, 0.028), Vector3(0.058 * side * build, -0.13, 0), m_st)
 		_sph(fore, 0.05, Vector3(0, -0.31, -0.01), m_skin, Vector3(0.8, 1.15, 0.6))
 		if side < 0:
 			_l_arm = arm
@@ -288,6 +341,10 @@ func _build() -> void:
 		shin.position = Vector3(0, -0.45, 0)
 		leg.add_child(shin)
 		_cap(shin, 0.072 * build, 0.44, Vector3(0, -0.2, 0), m_trousers if kilt == null else _mat("sock", Color(0.85, 0.85, 0.8)))
+		if look.get("stripes", null) != null and kilt == null:
+			var m_st2 := _mat("stripes", look.stripes)
+			_part(leg, Vector3(0.02, 0.44, 0.035), Vector3(0.083 * side * build, -0.22, 0), m_st2)
+			_part(shin, Vector3(0.018, 0.4, 0.03), Vector3(0.07 * side * build, -0.2, 0), m_st2)
 		_cap(shin, 0.065, 0.24, Vector3(0, -0.43, -0.05), m_dark, Vector3(1.15, 0.55, 1.0)).rotation.x = PI * 0.5
 		_part(shin, Vector3(0.12, 0.03, 0.26), Vector3(0, -0.475, -0.05), m_shoes)
 		if side < 0:

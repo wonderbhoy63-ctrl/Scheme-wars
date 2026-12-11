@@ -37,6 +37,11 @@ var bank_log: Array = []
 var phone_open := false
 ## True while a question (HUD.ask) is on screen.
 var choice_up := false
+## What Mick's wearing, and what's in the wardrobe (see Wardrobe).
+var outfit := "trackie"
+var owned_outfits: Array = ["trackie", "track_safe"]
+## Story and world flags (missions done, unlocks), saved with the game.
+var flags := {}
 ## The GPS route being shown on the minimap (lane points), if any.
 var gps_path := PackedVector3Array()
 ## Map pin dropped on the phone map (Vector3.INF when none).

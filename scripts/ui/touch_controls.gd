@@ -113,7 +113,7 @@ func _button_visible(b: Dictionary) -> bool:
 	if b.id == "enter":
 		return Game.player != null and Game.player.nearby_vehicle != null
 	if b.id == "talk":
-		return Game.player != null and Game.player.nearby_npc != null and Game.player.nearby_vehicle == null
+		return Game.player != null and Game.player.nearby_vehicle == null and (Game.player.nearby_npc != null or Game.player.at_home or not Game.player.nearby_shop.is_empty())
 	if b.id == "gear":
 		return Game.player != null and Game.player.vehicle != null and Game.player.vehicle.kind() in ["road", "boat"]
 	return true
@@ -303,6 +303,8 @@ func _draw() -> void:
 				draw_circle(c, r2, fill)
 		if b.id == "enter" and Game.player and Game.player.nearby_vehicle and Game.player.nearby_vehicle.locked:
 			label = "STEAL"
+		if b.id == "talk" and Game.player and Game.player.nearby_npc == null:
+			label = "HOME" if Game.player.at_home else "SHOP"
 		if b.id == "punch" and Game.player:
 			label = "SHOOT" if WeaponData.is_gun(Game.player.weapon) else ("PUNCH" if Game.player.weapon == "fists" else "HIT")
 		var fs := int(clampf(r2 * 0.36, 14, 30))

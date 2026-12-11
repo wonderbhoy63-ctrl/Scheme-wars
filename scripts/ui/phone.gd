@@ -15,7 +15,6 @@ var feed: Array = []       # [{user, text, likes}]
 var photos: Array = []     # file paths
 var snapped := {}          # landmark -> true
 var snake_best := 0
-var flags := {}
 
 var _frame: PanelContainer
 var _title: Label
@@ -464,7 +463,7 @@ func _call(who: String) -> void:
 	else:
 		var sets: Array = CALLS[who]
 		lines = sets[_rng.randi() % sets.size()]
-		if who == "Thomas" and flags.get("thomas_calls_mick", false):
+		if who == "Thomas" and Game.flags.get("thomas_calls_mick", false):
 			lines = [["THOMAS", "Mick! Good to hear from you, mate."], ["MICK", "...Ye called me Mick."], ["THOMAS", "Well. You earned it. Fancy a cuppa?"]]
 	if is_open and _app == who or is_open:
 		_clear()
