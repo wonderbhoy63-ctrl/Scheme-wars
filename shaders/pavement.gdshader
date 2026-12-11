@@ -42,8 +42,8 @@ void fragment() {
 		vec3 tar = vec3(0.16, 0.16, 0.17) * (0.85 + 0.3 * noise(w.xz * 0.7)) * (0.9 + 0.15 * noise(w.xz * 0.05));
 		float bay = step(0.965, fract(w.x / 2.5)) * step(fract(w.z / 13.0), 0.4) * step(0.5, noise(w.xz * 0.01 + 7.0)) * lod;
 		tar = mix(tar, vec3(0.6, 0.6, 0.56), bay * 0.55);
-		float crack = smoothstep(0.02, 0.0, abs(noise(w.xz * 0.35) - 0.5)) * lod;
-		tar *= 1.0 - crack * 0.35;
+		float crack = smoothstep(0.012, 0.0, abs(noise(w.xz * 0.9) - 0.5)) * lod * step(0.45, noise(w.xz * 0.05 + 9.0));
+		tar *= 1.0 - crack * 0.18;
 		// Rough grass with bare dirt and weeds.
 		float gn = noise(w.xz * 0.45) * 0.6 + noise(w.xz * 2.2) * 0.4;
 		vec3 grass = mix(vec3(0.17, 0.25, 0.1), vec3(0.27, 0.34, 0.15), gn);

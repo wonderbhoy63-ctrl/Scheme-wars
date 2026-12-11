@@ -600,7 +600,7 @@ func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
 						Vector2(u, 0), Vector2(u + seg, 0), Vector2(u + seg, h), Vector2(u, h), u2)
 				faces.append_array([a, bq, bq + Vector3(0, h, 0), a, bq + Vector3(0, h, 0), a + Vector3(0, h, 0)])
 				if start == 0 and seg > 4.0:
-					_facade_bits(facade, a, bq, nrm, seg, h, style, seed, edge_id)
+					_facade_bits(facade, a, bq, nrm, seg, h, style, seed, edge_id, u)
 				u += seg
 				edge_id += 1
 			# Inset ring for a hipped slate roof.
@@ -693,10 +693,26 @@ func _build_buildings(rec: Dictionary, origin: Vector3, blds: Array) -> void:
 
 ## Bits stuck on a wall: cast-iron drainpipes down tenements, satellite dishes
 ## and vent boxes on harled flats, air-con units on offices and sheds.
-func _facade_bits(out: Array, a: Vector3, b: Vector3, nrm: Vector3, seg: float, h: float, style: float, seed: float, edge: int) -> void:
+func _facade_bits(out: Array, a: Vector3, b: Vector3, nrm: Vector3, seg: float, h: float, style: float, seed: float, edge: int, u0 := 0.0) -> void:
 	var along := (b - a) / seg
 	var yaw := atan2(-along.z, along.x)
 	var r := fposmod(sin(seed * 913.0 + float(edge) * 37.1) * 43758.5, 1.0)
+	if style > 0.85 and style <= 0.95:
+		# Wheelie bins lined up by the close mouths (the shader draws a close
+		# every 14.4 m along the wall, starting 0.44 of the way in).
+		var bin_cols := [Color(0.1, 0.3, 0.12), Color(0.1, 0.2, 0.55), Color(0.4, 0.25, 0.12), Color(0.25, 0.25, 0.27)]
+		var k0 := ceilf((u0 - 0.44 * 14.4) / 14.4)
+		var cu := k0 * 14.4 + 0.44 * 14.4 - u0
+		var n := 0
+		while cu < seg - 2.0 and n < 4:
+			var rb := fposmod(sin(seed * 311.0 + (u0 + cu) * 1.7) * 9123.1, 1.0)
+			if cu > 1.5 and rb < 0.55:
+				for j in 2 + int(rb * 4.0) % 2:
+					var bp := a + along * (cu + 1.6 + float(j) * 0.72) + nrm * 0.55
+					out.append([bp + Vector3(0, 0.52, 0), Vector3(0.6, 1.04, 0.7), bin_cols[(int(rb * 97.0) + j) % 4], yaw])
+					out.append([bp + Vector3(0, 1.07, 0.0), Vector3(0.62, 0.06, 0.74), Color(0.08, 0.08, 0.08), yaw])
+			cu += 14.4
+			n += 1
 	if style > 0.85:
 		# Drainpipe near one end, with a hopper at the top.
 		if r < 0.6:

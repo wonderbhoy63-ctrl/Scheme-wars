@@ -236,6 +236,10 @@ void fragment() {
 			albedo = mix(harl, win, opening);
 			vec3 door_col = mix(vec3(0.5, 0.08, 0.06), vec3(0.1, 0.2, 0.35), step(0.5, hash(vec2(id.x, face + 9.0))));
 			albedo = mix(albedo, door_col, door);
+			// Tags on the harl at hand height.
+			float tagz = smoothstep(0.62, 0.7, noise(vec2(u * 0.9, v * 1.6) + seed * 19.0)) * step(0.3, v) * step(v, 2.3) * (1.0 - opening) * (1.0 - door);
+			vec3 tagc = 0.15 + 0.85 * vec3(hash(vec2(floor(u / 3.0), seed)), hash(vec2(floor(u / 3.0), seed + 1.0)), hash(vec2(floor(u / 3.0), seed + 2.0)));
+			albedo = mix(albedo, tagc, tagz * 0.8 * step(0.4, hash(vec2(floor(u / 6.0), face + 31.0))) * lod);
 			rough = mix(0.95, mix(0.08, 0.5, frame), opening);
 			spec = mix(0.25, 0.6, opening);
 			emit = step(0.55, r) * opening * (1.0 - frame) * night * vec3(1.0, 0.72, 0.42) * 0.7;
@@ -272,6 +276,9 @@ void fragment() {
 			float door = step(v, 4.6) * step(0.2, df) * step(df, 0.55);
 			float slats = 0.85 + 0.15 * step(0.5, fract(v / 0.25));
 			albedo = mix(albedo, vec3(0.35, 0.37, 0.38) * slats, door);
+			float itag = smoothstep(0.6, 0.68, noise(vec2(u * 0.7, v * 1.3) + face * 5.0)) * step(0.2, v) * step(v, 3.0);
+			vec3 itagc = 0.2 + 0.8 * vec3(hash(vec2(floor(u / 4.0), face)), hash(vec2(floor(u / 4.0), face + 1.0)), hash(vec2(floor(u / 4.0), face + 2.0)));
+			albedo = mix(albedo, itagc, itag * 0.85 * lod);
 			float strip = step(5.4, v) * step(v, 6.1) * step(0.5, hash(vec2(floor(u / 6.0), face)));
 			albedo = mix(albedo, vec3(0.1, 0.12, 0.14), strip);
 			emit = strip * night * vec3(0.7, 0.85, 1.0) * 0.4;
