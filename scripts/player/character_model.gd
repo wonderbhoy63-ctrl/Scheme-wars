@@ -120,6 +120,49 @@ func set_scarf(on: bool) -> void:
 		_scarf.visible = on
 
 
+## A brolly for the Glasgow weather (pedestrians in the rain).
+var _brolly: Node3D = null
+func set_umbrella(on: bool, col := Color(0.1, 0.1, 0.12)) -> void:
+	if not on:
+		if _brolly:
+			_brolly.queue_free()
+			_brolly = null
+		return
+	if _brolly:
+		return
+	_brolly = Node3D.new()
+	_brolly.position = Vector3(0.16, 0.0, -0.05)
+	var canopy := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.03
+	cm.bottom_radius = 0.58
+	cm.height = 0.26
+	cm.radial_segments = 8
+	cm.rings = 1
+	cm.cap_bottom = false
+	canopy.mesh = cm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.35
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	canopy.material_override = mat
+	canopy.position.y = 2.08
+	canopy.visibility_range_end = 70.0
+	_brolly.add_child(canopy)
+	var shaft := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.012
+	sm.bottom_radius = 0.012
+	sm.height = 0.95
+	sm.radial_segments = 4
+	shaft.mesh = sm
+	shaft.material_override = _mat("brolly_shaft", Color(0.15, 0.15, 0.15))
+	shaft.position.y = 1.55
+	shaft.visibility_range_end = 40.0
+	_brolly.add_child(shaft)
+	add_child(_brolly)
+
+
 func recolor(p_jacket: Color, p_trousers: Color) -> void:
 	jacket = p_jacket
 	trousers = p_trousers

@@ -112,6 +112,8 @@ func _process(_delta: float) -> void:
 		sun.light_color = Color(0.55, 0.65, 0.9)
 		sun.light_energy = 0.12
 	sun.light_energy = maxf(sun.light_energy, 0.1 * night)
+	# Under thick cloud the sun is a glow, not a point: no mirror glints in puddles.
+	sun.light_specular = lerpf(1.0, 0.08, smoothstep(0.5, 0.95, overcast))
 
 	# Sky: blue on fair days, grey when overcast, dusky orange at golden hour, deep blue at night.
 	var top_day := Color(0.32, 0.5, 0.78).lerp(Color(0.5, 0.53, 0.57), overcast)

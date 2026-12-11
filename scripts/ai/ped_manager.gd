@@ -154,6 +154,7 @@ func _spawn(pp: Vector3) -> void:
 func spawn_ped(kind: String, p: Vector3, e := -1, s := 0.0, side := 1) -> NPC:
 	var n := NPC.new()
 	n.setup_kind(kind, _rng)
+	_maybe_brolly(n, kind)
 	n.managed = true
 	n.ped_edge = e
 	n.ped_s = s
@@ -350,6 +351,7 @@ func _update_loiterers(pp: Vector3) -> void:
 		for i in who.size():
 			var n := NPC.new()
 			n.setup_kind(who[i], _rng)
+			_maybe_brolly(n, str(who[i]))
 			n.managed = true
 			n.state = "idle"
 			Game.main.add_child(n)
@@ -432,6 +434,7 @@ func _update_strollers(pp: Vector3) -> void:
 	var kind: String = ["punter", "granny", "student", "punter", "worker"][_rng.randi() % 5]
 	var n := NPC.new()
 	n.setup_kind(kind, _rng)
+	_maybe_brolly(n, kind)
 	n.managed = true
 	n.state = "walk"
 	n.walk_speed = 1.1
@@ -489,3 +492,15 @@ func _add_dug(owner_: NPC) -> void:
 		mi.position = pr[1] * size
 		mi.visibility_range_end = 90.0
 		dug.add_child(mi)
+
+
+## In the rain about half the sensible folk have a brolly up. Neds don't.
+func _maybe_brolly(n: NPC, kind: String) -> void:
+	if Game.weather == null or float(Game.weather.rain) < 0.4:
+		return
+	if not kind in ["punter", "granny", "student", "worker", "goth"]:
+		return
+	if _rng.randf() > 0.5:
+		return
+	var cols := [Color(0.08, 0.08, 0.1), Color(0.55, 0.08, 0.1), Color(0.1, 0.2, 0.5), Color(0.15, 0.45, 0.2), Color(0.85, 0.75, 0.1), Color(0.45, 0.15, 0.5)]
+	n.model.set_umbrella(true, cols[_rng.randi() % cols.size()])
