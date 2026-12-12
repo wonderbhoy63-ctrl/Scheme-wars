@@ -18,6 +18,8 @@ var satnav: SatNav
 var taxi: TaxiService
 var transit: Transit
 var phone: Phone
+var night_life: NightLife
+var _dust: Array = []          # [pos, age] running puffs
 var hud: HUD
 var home_pos := Vector2.ZERO
 var markers: Array = []         # [mission_id, pos]
@@ -88,6 +90,8 @@ func _ready() -> void:
 	add_child(transit)
 	phone = Phone.new()
 	add_child(phone)
+	night_life = NightLife.new()
+	add_child(night_life)
 	var titan := map.landmark("titan_crane")
 	map.load_around(titan + Vector2(-10, -30))
 	home_pos = map.find_open_spot(map.landmark("dalmuir"), 1.0, 80.0)
@@ -153,10 +157,15 @@ func _physics_process(dt: float) -> void:
 			want = lerpf(8.0, 3.0, (veh as Ride).alt) if (veh as Ride).kind != "train" else lerpf(9.0, 4.5, clampf((veh as Ride).speed / 30.0, 0.0, 1.0))
 	_cam_zoom = lerpf(_cam_zoom, want, clampf(dt * 1.5, 0.0, 1.0))
 	camera.zoom = Vector2(_cam_zoom, _cam_zoom)
+	if Game.high_t > 0.0 and veh == null:
+		want = 6.5
 	var lead := Vector2.ZERO
+	if veh == null:
+		lead = Game.player.velocity * 0.35
 	if veh and is_instance_valid(veh):
 		lead = (veh.get("velocity") as Vector2) * 0.75
 	_shake = maxf(0.0, _shake - dt)
+	_age_dust(dt)
 	camera.global_position = p.global_position + lead + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake * 2.0
 	_tick -= dt
 	if _tick <= 0.0:
@@ -288,9 +297,17 @@ func _spawn_person(pp: Vector2) -> void:
 	var kinds := ["punter", "punter", "punter", "ned", "goth", "worker", "granny", "student"]
 	if Game.night() > 0.5:
 		kinds = ["punter", "ned", "ned", "goth", "goth", "student"]
+	var kind: String = kinds[Game.rng.randi() % kinds.size()]
+	var roll := Game.rng.randf()
+	if roll < (0.07 if Game.night() > 0.5 else 0.035):
+		kind = "dealer"
+	elif Game.night() > 0.5 and roll < 0.2 and map.district_at(at) in NightLife.RED_LIGHT:
+		kind = "lady"
 	var n := NPC.new()
-	n.setup(kinds[Game.rng.randi() % kinds.size()])
+	n.setup(kind)
 	add_actor(n, at)
+	if kind == "lady" or kind == "dealer":
+		n.state = "stand"
 
 
 func _spawn_crate(pp: Vector2) -> void:
@@ -638,6 +655,9 @@ func _draw() -> void:
 		draw_circle(dc[0], dc[1], dc[2])
 	_draw_route()
 	_draw_transit()
+	for d in _dust:
+		var a: float = 1.0 - float(d[1]) / 0.6
+		draw_circle(d[0], 0.25 + float(d[1]) * 0.9, Color(0.75, 0.72, 0.65, 0.35 * a))
 	for ss in spray_shops:
 		var sp: Vector2 = ss[0]
 		if sp.distance_to(Game.player.global_position) < 120.0:
@@ -719,6 +739,19 @@ func _world_text(p: Vector2, txt: String, sc: float, c: Color) -> void:
 	draw_set_transform(p, 0, Vector2(sc, sc))
 	draw_string(ThemeDB.fallback_font, Vector2(-200, 8), txt, HORIZONTAL_ALIGNMENT_CENTER, 400, 22, c)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+
+## A wee puff o' dust (running, landing a jump).
+func dust(p: Vector2) -> void:
+	_dust.append([p, 0.0])
+	if _dust.size() > 40:
+		_dust.pop_front()
+
+
+func _age_dust(dt: float) -> void:
+	for d in _dust:
+		d[1] = float(d[1]) + dt
+	_dust = _dust.filter(func(d): return float(d[1]) < 0.6)
 
 
 func riding_anything() -> bool:

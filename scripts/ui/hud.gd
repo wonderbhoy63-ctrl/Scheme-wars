@@ -52,8 +52,46 @@ func _ready() -> void:
 	Game.notify.connect(func(t: String, s: float) -> void: toast(t, s))
 
 
+const AREA_TAGS := {
+	"Dalmuir": "Hame sweet hame. Mostly.",
+	"Clydebank": "Where the big ships came fae.",
+	"Yoker": "Nae ferry. Nae chance.",
+	"Partick": "The West End's skint cousin.",
+	"West End": "Flat whites an' student debt.",
+	"Kelvingrove": "Culture. Allegedly.",
+	"Finnieston": "Ye cannae move for small plates.",
+	"Govan": "Govan's no' dead. It's resting.",
+	"Ibrox": "Sevco country. Hide the scarf.",
+	"City Centre": "People make Glesga. Mostly late.",
+	"Merchant City": "Cocktails at a tenner a go.",
+	"Calton": "Barras an' bargains.",
+	"Parkhead": "Paradise. Mon the Clovers.",
+	"Gorbals": "New flats, auld stories.",
+	"Bridgeton": "Brigton Cross. Watch yersel'.",
+	"Dennistoun": "Hipsters an' grannies, side by side.",
+	"Govanhill": "The world in four streets.",
+	"Maryhill": "Up the hill, doon the road.",
+	"Garnethill": "Steep. Bring a sherpa.",
+	"Townhead": "Motorway on yer heid.",
+}
+var _area := ""
+var _area_show := ""
+var _area_t := 0.0
+var _area_check := 0.0
+
+
 func _process(dt: float) -> void:
 	screen = _ui.get_viewport_rect().size
+	_area_check -= dt
+	_area_t -= dt
+	if _area_check <= 0.0 and Game.map and Game.player and not _loading:
+		_area_check = 0.5
+		var d: String = Game.map.district_at(Game.player.global_position)
+		if d != _area:
+			if _area != "" and d != "":
+				_area_show = d
+				_area_t = 4.0
+			_area = d
 	_line_t -= dt
 	if _line_t <= 0.0 and _line != "":
 		_line = ""
@@ -305,11 +343,14 @@ func _layout_buttons() -> void:
 			_buttons.append(["weapon", Vector2(right - 270.0 * s, bottom + 20.0 * s), r * 0.6, "SWAP", false])
 		var tl := "TAXI"
 		var here: String = Game.main.transit.here() if Game.main and Game.main.transit else ""
-		if here != "":
+		if Game.main and Game.main.night_life and Game.main.night_life.dealer_near():
+			tl = "BUY"
+		elif here != "":
 			tl = {"train": "TRAIN", "bus": "BUS", "fly": "FLY"}[here]
 		elif tx and (tx.state == "coming" or tx.state == "waiting"):
 			tl = "CANCEL"
 		_buttons.append(["taxi", Vector2(right - 280.0 * s, bottom - 100.0 * s), r * 0.6, tl, false])
+		_buttons.append(["jump", Vector2(right - 150.0 * s, bottom - 220.0 * s), r * 0.72, "JUMP", false])
 	_buttons.append(["map", Vector2(screen.x - 50.0 * s, 150.0 * s), 34.0 * s, "MAP", false])
 	_buttons.append(["pause", Vector2(screen.x - 50.0 * s, 230.0 * s), 34.0 * s, "II", false])
 	_buttons.append(["phone", Vector2(screen.x - 50.0 * s, 310.0 * s), 34.0 * s, "PHONE", false])
@@ -641,6 +682,19 @@ func _on_draw() -> void:
 			_text(Vector2(0, y + i * 56), lines[i], 48 if i == 0 else 34, Color(1, 0.85, 0.3) if i == 0 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, w)
 	if _toast_t > 0.0:
 		_text(Vector2(w * 0.22, h * 0.26), _toast, 24, Color(0.85, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, w * 0.56)
+	# Ye've just driven into a new bit o' toon.
+	if _area_t > 0.0 and _area_show != "":
+		var a := clampf(_area_t, 0.0, 1.0) * clampf((4.0 - _area_t) * 3.0, 0.0, 1.0)
+		var ay := h - 230.0
+		_text(Vector2(30, ay), _area_show.to_upper(), 52, Color(1, 0.92, 0.55, a))
+		if AREA_TAGS.has(_area_show):
+			_text(Vector2(34, ay + 34), AREA_TAGS[_area_show], 22, Color(1, 1, 1, a * 0.9))
+	# Space Dust: the colours, man. The colours.
+	if Game.high_t > 0.0:
+		var hue := fmod(Time.get_ticks_msec() * 0.00025, 1.0)
+		var tint := Color.from_hsv(hue, 0.8, 1.0, 0.16 * clampf(Game.high_t / 3.0, 0.0, 1.0))
+		_ui.draw_rect(Rect2(Vector2.ZERO, screen), tint)
+		_text(Vector2(0, 160), "FLYIN'  %d" % int(ceilf(Game.high_t)), 30, Color.from_hsv(fmod(hue + 0.5, 1.0), 0.6, 1.0), HORIZONTAL_ALIGNMENT_CENTER, w)
 	# Buttons and stick.
 	for b in _buttons:
 		var pressed: bool = (InputMap.has_action(b[0]) and Input.is_action_pressed(b[0])) or (b[0] == "run" and Game.run_on)

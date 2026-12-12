@@ -34,6 +34,7 @@ var ai := ""                    # "", "parked", "traffic", "chase", "police", "t
 var player_inside := false
 var driver_look := {}
 var horn_t := 0.0
+var rock_t := 0.0               # >0: the motor's rockin' (dinnae come knockin')
 # Inputs (from Mick or the AI): -1..1
 var throttle := 0.0
 var steer := 0.0
@@ -280,6 +281,8 @@ func _run_over() -> void:
 		var p := n as Person
 		if p.down or not p.visible:
 			continue
+		if p is Mick and ((p as Mick).jump_t > 0.0 or Game.high_t > 0.0):
+			continue      # leapt clear, or away wi' the fairies
 		var to := p.global_position - global_position
 		var along := to.dot(fwd)
 		var side := to.dot(Vector2(-fwd.y, fwd.x))
@@ -429,6 +432,9 @@ func _process(_dt: float) -> void:
 
 
 func _draw() -> void:
+	if rock_t > 0.0:
+		rock_t = maxf(0.0, rock_t - get_process_delta_time())
+		draw_set_transform(Vector2(sin(Time.get_ticks_msec() * 0.03) * 0.25, cos(Time.get_ticks_msec() * 0.041) * 0.15), 0.0, Vector2.ONE)
 	var L := size.x
 	var W := size.y
 	var body := paint

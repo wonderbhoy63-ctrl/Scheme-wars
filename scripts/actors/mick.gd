@@ -11,6 +11,10 @@ var car: Car = null
 var riding: Node2D = null       # in a taxi, bus, train or plane
 var weapons := {"fists": 1}     # weapon -> ammo (fists: 1)
 var armour := 0.0
+var jump_t := 0.0               # >0 while in the air
+const JUMP_TIME := 0.6
+var _was_high := false
+var _high_talk := 0.0
 var _regen := 0.0
 
 
@@ -50,8 +54,32 @@ func _physics_process(dt: float) -> void:
 	if dead:
 		return
 	var dir := input_dir()
+	if Game.high_t > 0.0:
+		_fly(dir, dt)
+		return
+	elif _was_high:
+		_come_down()
 	var running := Input.is_action_pressed("run") or Game.run_on or dir.length() > 0.8
-	move_toward_dir(dir, 7.2 if running else 3.0, dt)
+	if jump_t > 0.0:
+		# In the air: keep the run-up, a wee bit of steering.
+		jump_t -= dt
+		velocity = velocity.lerp(dir * velocity.length(), clampf(dt * 2.0, 0.0, 1.0)) if dir.length() > 0.1 else velocity
+		move_and_slide()
+		_phase += dt * 4.0
+		if jump_t <= 0.0:
+			jump_t = 0.0
+			collision_mask = 1 | 2
+			Game.main.dust(global_position)
+		return
+	if Input.is_action_just_pressed("jump") and not down and not swimming:
+		jump_t = JUMP_TIME
+		velocity = (velocity if velocity.length() > 0.5 else Vector2.from_angle(facing) * 2.0) * 1.25
+		collision_mask = 1          # clear o' cars and folk while airborne
+		Game.main.sfx("swing")
+		return
+	move_toward_dir(dir, 7.4 if running else 3.0, dt)
+	if running and velocity.length() > 5.0 and Engine.get_physics_frames() % 9 == 0:
+		Game.main.dust(global_position - velocity.normalized() * 0.4)
 	if Input.is_action_just_pressed("punch"):
 		if weapon in GUNS:
 			shoot()
@@ -64,7 +92,9 @@ func _physics_process(dt: float) -> void:
 	if Input.is_action_just_pressed("enter"):
 		try_enter()
 	if Input.is_action_just_pressed("taxi"):
-		if Game.main.transit.here() != "":
+		if Game.main.night_life.dealer_near():
+			Game.main.night_life.buy()
+		elif Game.main.transit.here() != "":
 			Game.main.transit.use_here()
 		else:
 			Game.main.taxi.hail()
@@ -75,6 +105,45 @@ func _physics_process(dt: float) -> void:
 		_regen = 0.0
 		if health < max_health * 0.6 and not down:
 			health += 1.0
+
+
+## Away wi' it on the Space Dust: float over the rooftops.
+func _fly(dir: Vector2, dt: float) -> void:
+	if not _was_high:
+		_was_high = true
+		collision_mask = 0
+		_high_talk = 2.0
+	velocity = velocity.move_toward(dir * 17.0, 40.0 * dt)
+	if dir.length() > 0.1:
+		facing = lerp_angle(facing, dir.angle(), clampf(8.0 * dt, 0.0, 1.0))
+	global_position += velocity * dt
+	_phase += velocity.length() * dt
+	swimming = false
+	_high_talk -= dt
+	if _high_talk <= 0.0:
+		_high_talk = randf_range(6.0, 10.0)
+		Game.hud.say("MICK", ["Ah can see ma hoose fae here!", "Ah'm a burd! A big hairy Dalmuir burd!", "The Clyde's sparklin', man. SPARKLIN'.", "Hullo, pigeons. Ah'm wan o' youse noo.", "Is that the Titan? It's wavin' at me."][randi() % 5], 3.0)
+
+
+func _come_down() -> void:
+	_was_high = false
+	collision_mask = 1 | 2
+	velocity = Vector2.ZERO
+	if Game.map.in_building(global_position) or Game.map.is_water(global_position):
+		global_position = Game.map.find_open_spot(global_position, 0.5, 120.0)
+	take_hit(8.0, null)
+	Game.notify.emit("Ye come doon wi' a bump.", 2.0)
+	Game.hud.say("MICK", "Ma heid. Never again. ...Until Friday.", 3.0)
+
+
+func _process(dt: float) -> void:
+	super._process(dt)
+	var sc := 1.8
+	if jump_t > 0.0:
+		sc *= 1.0 + 0.38 * sin((1.0 - jump_t / JUMP_TIME) * PI)
+	elif Game.high_t > 0.0:
+		sc *= 1.7 + sin(Time.get_ticks_msec() * 0.003) * 0.12
+	scale = Vector2(sc, sc)
 
 
 func next_weapon() -> void:
@@ -144,6 +213,9 @@ func shoot() -> void:
 
 
 func try_enter() -> void:
+	if Game.high_t > 0.0:
+		Game.notify.emit("Ye cannae drive like that. Ye cannae even stand.", 1.5)
+		return
 	var best: Car = null
 	var bd := 3.4
 	for c in get_tree().get_nodes_in_group("cars"):

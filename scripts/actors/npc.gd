@@ -16,6 +16,8 @@ const KINDS := {
 	"track_safe": {"jacket": [Color(0.5, 0.2, 0.7)], "fight": 0.3},
 	"stag": {"jacket": [Color(0.95, 0.95, 0.95)], "kilt": Color(0.55, 0.1, 0.12), "fight": 0.6},
 	"police": {"jacket": [Color(0.05, 0.06, 0.12)], "hat": "cap", "hat_col": Color(0.05, 0.05, 0.1), "fight": 1.0},
+	"lady": {"jacket": [Color(0.95, 0.3, 0.6), Color(0.85, 0.1, 0.15), Color(0.55, 0.2, 0.75), Color(0.95, 0.75, 0.2)], "hair_style": "long", "fight": 0.3},
+	"dealer": {"jacket": [Color(0.18, 0.18, 0.2), Color(0.08, 0.08, 0.09)], "hat": "cap", "hat_col": Color(0.05, 0.05, 0.05), "fight": 0.7},
 }
 
 const LINES := {
@@ -30,6 +32,8 @@ const LINES := {
 	"track_safe": ["Mind the gap, Mick.", "Quiet shift the day."],
 	"stag": ["WAHEY!", "Here we go, here we go!", "Whose round is it?", "Ah love youse, ah dae."],
 	"police": ["Moving on, son.", "Ah've got ma eye on you.", "Nae loitering."],
+	"lady": ["Lookin' for company, darlin'?", "It's Baltic oot here.", "Pull in, then."],
+	"dealer": ["Psst. Big man. C'mere.", "Ye wantin' somethin'?", "Ah'm no' here."],
 }
 
 var kind := "punter"
@@ -76,6 +80,10 @@ func setup(kind_: String, seed_ := 0) -> void:
 	speed = _rng.randf_range(1.1, 1.6)
 	if kind == "granny":
 		speed = 0.8
+	if kind == "lady":
+		look["female"] = true
+		look["hair"] = [Color(0.95, 0.85, 0.45), Color(0.6, 0.1, 0.1), Color(0.08, 0.06, 0.05)][_rng.randi() % 3]
+		look["trousers"] = Color(0.08, 0.08, 0.08)
 	if kind == "police":
 		add_to_group("cops")
 		max_health = 60.0
