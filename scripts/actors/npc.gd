@@ -14,6 +14,7 @@ const KINDS := {
 	"fan": {"jacket": [Color(0.1, 0.5, 0.25)], "scarf": Color(0.1, 0.55, 0.25), "fight": 0.5},
 	"amber": {"jacket": [Color(0.1, 0.1, 0.12)], "sash": Color(1.0, 0.6, 0.05), "fight": 0.1},
 	"track_safe": {"jacket": [Color(0.5, 0.2, 0.7)], "fight": 0.3},
+	"police": {"jacket": [Color(0.05, 0.06, 0.12)], "hat": "cap", "hat_col": Color(0.05, 0.05, 0.1), "fight": 1.0},
 }
 
 const LINES := {
@@ -26,6 +27,7 @@ const LINES := {
 	"fan": ["Hail hail!", "Wur gonnae win the league."],
 	"amber": ["*parp*", "Ra ra ra!"],
 	"track_safe": ["Mind the gap, Mick.", "Quiet shift the day."],
+	"police": ["Moving on, son.", "Ah've got ma eye on you.", "Nae loitering."],
 }
 
 var kind := "punter"
@@ -44,6 +46,9 @@ var _s := 0.0
 var _side := 1
 var _think := 0.0
 var _gun_cool := 0.0
+var burn_t := 0.0               # >0: on fire
+var scored := false
+var _grab := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -60,7 +65,7 @@ func setup(kind_: String, seed_ := 0) -> void:
 		"hair_style": ["short", "short", "long", "bald"][_rng.randi() % 4],
 		"build": _rng.randf_range(0.9, 1.12),
 	}
-	for key in ["hat", "hair", "hair_style", "scarf", "sash"]:
+	for key in ["hat", "hat_col", "hair", "hair_style", "scarf", "sash"]:
 		if k.has(key):
 			look[key] = k[key]
 	if kind == "amber":
@@ -69,6 +74,10 @@ func setup(kind_: String, seed_ := 0) -> void:
 	speed = _rng.randf_range(1.1, 1.6)
 	if kind == "granny":
 		speed = 0.8
+	if kind == "police":
+		add_to_group("cops")
+		max_health = 60.0
+		health = 60.0
 
 
 func say_line() -> String:
@@ -85,6 +94,17 @@ func attack(who: Node2D) -> void:
 
 func _physics_process(dt: float) -> void:
 	_gun_cool = maxf(0.0, _gun_cool - dt)
+	if burn_t > 0.0 and not dead:
+		burn_t -= dt
+		health -= dt * 14.0
+		if health <= 0.0 or burn_t <= 0.0:
+			look.erase("fire")
+			if health <= 0.0:
+				die()
+				_score(Game.player)
+				Game.main.scorch(global_position, 0.8)
+			elif state == "panic":
+				state = "flee"
 	if dead:
 		return
 	if down:
@@ -129,6 +149,32 @@ func _physics_process(dt: float) -> void:
 					sp = 3.6 if to2.length() > 5.0 else 2.2
 		"cower":
 			pass
+		"arrest":
+			# The polis on foot: run at Mick and lift him.
+			var m = Game.player
+			if m == null or Game.wanted_level == 0:
+				state = "walk"
+			else:
+				var tgt: Node2D = m.car if m.car else m
+				var to4: Vector2 = tgt.global_position - global_position
+				var d4 := to4.length()
+				facing = to4.angle()
+				if weapon == "pistol" and d4 < 15.0 and d4 > 3.0 and m.car == null:
+					if _gun_cool <= 0.0:
+						_gun_cool = 1.6
+						Game.main.shoot(self, to4.normalized().rotated(_rng.randf_range(-0.12, 0.12)), 8.0)
+				var reach := 1.2 if m.car == null else 2.8
+				if d4 > reach:
+					dir = to4 / d4
+					sp = 4.6
+					_grab = maxf(0.0, _grab - dt)
+				else:
+					var slow: bool = m.car == null or absf(m.car.speed) < 2.0
+					if slow:
+						_grab += dt
+						if _grab > (0.7 if m.car == null else 1.4):
+							_grab = 0.0
+							Game.player_busted.emit()
 		"panic":
 			# Running about in circles (the burning stag).
 			var t := Time.get_ticks_msec() * 0.0012 + float(get_instance_id() % 7)
@@ -180,12 +226,46 @@ func _pavement_dir(_dt: float) -> Vector2:
 	return (target_p - global_position).normalized()
 
 
+## Mick knocked this one doon: cash, and it counts for a RAMMY.
+func _score(from: Node) -> void:
+	if scored or from != Game.player or Game.mission_actor(self) != "":
+		return
+	scored = true
+	Game.award(50 if kind == "police" else 10, global_position)
+	if kind == "police":
+		Game.add_heat(1.0)
+	if Game.frenzy_t > 0.0:
+		Game.frenzy_count += 1
+
+
+## Set alight (the flamethrower, or a big bang nearby).
+func ignite(from: Node) -> void:
+	if dead:
+		return
+	burn_t = 4.0
+	look["fire"] = true
+	if Game.mission_actor(self) == "":
+		state = "panic"
+		panic_centre = global_position
+	if from == Game.player:
+		_last_hit_by_mick = true
+
+
+var _last_hit_by_mick := false
+
+
 func _on_hit(from: Node) -> void:
+	if down and (from == Game.player or (from is Car and (from as Car).blamed)):
+		_score(Game.player)
 	if from == Game.player:
 		Game.add_behaviour(-1.0)
 		if Game.mission_actor(self) == "" and not hostile_to_player:
 			Game.main.witness_crime(global_position, 1.0)
 	if down:
+		return
+	if kind == "police" and from == Game.player and Game.mission_actor(self) == "":
+		Game.add_heat(1.5)
+		state = "arrest"
 		return
 	if from is Node2D and state != "fight" and Game.mission_actor(self) == "":
 		if _rng.randf() < fight_back:
@@ -204,5 +284,7 @@ func hit_by_car(car: Node) -> void:
 
 ## People nearby run when there's shooting or a fight.
 func scare() -> void:
+	if kind == "police":
+		return
 	if state in ["walk", "stand"] and not hostile_to_player and Game.mission_actor(self) == "":
 		state = "flee"

@@ -606,6 +606,7 @@ func _pass() -> void:
 		msg += "\n+£%d" % reward
 	Game.hud.notify(msg, 5.0)
 	Game.main.sfx("cash")
+	Game.bump_multiplier()
 	Game.mission_passed.emit(id)
 	_objective("")
 	Game.mission = null

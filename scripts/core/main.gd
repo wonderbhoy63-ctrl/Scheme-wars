@@ -4,9 +4,10 @@ extends Node2D
 ## parked motors), runs the polis, shooting and fights, mission markers, and
 ## the opening of the story at the Titan crane.
 
-const TRAFFIC_CARS := 14
-const PEOPLE := 26
+const TRAFFIC_CARS := 20
+const PEOPLE := 36
 const PARKED := 18
+const CRATES := 9
 const SPAWN_MIN := 45.0
 const SPAWN_MAX := 110.0
 const DESPAWN := 160.0
@@ -25,6 +26,15 @@ var _rain: Node2D
 var _audio := {}
 var _cam_zoom := 16.0
 var _lost_sight := 0.0
+var _decals: Array = []         # [pos, size, colour, rot] blood and scorch marks
+var _booms: Array = []          # [pos, radius, life]
+var _flames: Array = []         # [pos, vel, life]
+var spray_shops: Array = []     # [pos, name]
+var job_boxes: Array = []       # [pos, cooldown]
+var _ring_t := 0.0
+var _engine: AudioStreamPlayer
+var _siren: AudioStreamPlayer
+var _cop_foot_t := 0.0
 
 
 func _ready() -> void:
@@ -78,6 +88,7 @@ func _ready() -> void:
 	_rain.set_script(load("res://scripts/world/rain.gd"))
 	add_child(_rain)
 	_build_markers()
+	_place_shops()
 	Game.player_died.connect(_on_wasted)
 	Game.player_busted.connect(_on_busted)
 	Game.step("opening")
@@ -93,7 +104,7 @@ func _start() -> void:
 		camera.global_position = Game.player.global_position
 		map.load_around(Game.player.global_position)
 		hud.notify("Welcome back, Mick.\nDeepest Darkest Dalmuir", 4.0)
-		Game.objective_changed.emit("Free roam. Find the green M markers on the MAP for the next mission.")
+		Game.objective_changed.emit("Free roam. Red phone boxes: the story. Yellow: Tam's odd jobs. Crates: goodies.")
 	else:
 		await Opening.play(self)
 	_boot_ok()
@@ -110,21 +121,23 @@ func _physics_process(dt: float) -> void:
 	if p == null:
 		return
 	# Camera: closer on foot, pulls back with speed in a motor.
-	var want := 16.0
+	var want := 15.0
 	if Game.player.car:
-		want = lerpf(12.0, 7.0, clampf(absf(Game.player.car.speed) / 28.0, 0.0, 1.0))
+		want = lerpf(11.0, 4.8, clampf(absf(Game.player.car.speed) / 40.0, 0.0, 1.0))
 	_cam_zoom = lerpf(_cam_zoom, want, clampf(dt * 1.5, 0.0, 1.0))
 	camera.zoom = Vector2(_cam_zoom, _cam_zoom)
 	var lead := Vector2.ZERO
 	if Game.player.car:
-		lead = Game.player.car.velocity * 0.6
-	camera.global_position = p.global_position + lead
+		lead = Game.player.car.velocity * 0.75
+	_shake = maxf(0.0, _shake - dt)
+	camera.global_position = p.global_position + lead + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake * 2.0
 	_tick -= dt
 	if _tick <= 0.0:
 		_tick = 0.5
 		_populate()
 		_unstick()
 	_police(dt)
+	_arcade(dt)
 	_update_night()
 	for t in _tracers:
 		t[2] -= dt
@@ -132,6 +145,13 @@ func _physics_process(dt: float) -> void:
 	for b in _barks:
 		b[2] -= dt
 	_barks = _barks.filter(func(b): return b[2] > 0.0 and is_instance_valid(b[0]))
+	for bm in _booms:
+		bm[2] -= dt
+	_booms = _booms.filter(func(bm): return bm[2] > 0.0)
+	for fl in _flames:
+		fl[0] += fl[1] * dt
+		fl[2] -= dt
+	_flames = _flames.filter(func(fl): return fl[2] > 0.0)
 	queue_redraw()
 
 
@@ -180,6 +200,14 @@ func _populate() -> void:
 		_spawn_person(pp)
 	if parked < PARKED:
 		_spawn_parked(pp)
+	var crates := 0
+	for k in get_tree().get_nodes_in_group("crates"):
+		if (k as Node2D).global_position.distance_to(pp) > 230.0:
+			k.queue_free()
+		else:
+			crates += 1
+	if crates < CRATES:
+		_spawn_crate(pp)
 
 
 func _ring_point(pp: Vector2) -> Vector2:
@@ -199,7 +227,7 @@ func _spawn_traffic(pp: Vector2) -> void:
 	if at.distance_to(pp) < SPAWN_MIN * 0.8 or _car_near(at, 7.0):
 		return
 	var t: Vector2 = RoadNet.sample(e, hit[1])[1] * dir
-	var kinds := ["hatchback", "hatchback", "saloon", "saloon", "cab", "van", "bus"]
+	var kinds := ["hatchback", "hatchback", "hatchback", "saloon", "saloon", "cab", "van", "bus", "sports"]
 	var c := spawn_car(kinds[Game.rng.randi() % kinds.size()], at, t.angle())
 	c.ai = "traffic"
 	c.cruise = Game.rng.randf_range(9.0, 13.0)
@@ -218,7 +246,7 @@ func _spawn_parked(pp: Vector2) -> void:
 	var p := t.position + Vector2(pk[i], pk[i + 1]) * 0.1
 	if p.distance_to(pp) < SPAWN_MIN * 0.7 or _car_near(p, 4.0):
 		return
-	var c := spawn_car(["hatchback", "hatchback", "saloon", "van"][Game.rng.randi() % 4], p, deg_to_rad(float(pk[i + 2])))
+	var c := spawn_car(["hatchback", "hatchback", "saloon", "van", "sports", "saloon"][Game.rng.randi() % 6], p, deg_to_rad(float(pk[i + 2])))
 	c.ai = "parked"
 
 
@@ -236,6 +264,20 @@ func _spawn_person(pp: Vector2) -> void:
 	var n := NPC.new()
 	n.setup(kinds[Game.rng.randi() % kinds.size()])
 	add_actor(n, at)
+
+
+func _spawn_crate(pp: Vector2) -> void:
+	var a := Game.rng.randf() * TAU
+	var hit := RoadNet.nearest(pp + Vector2(cos(a), sin(a)) * Game.rng.randf_range(35.0, 170.0), 40.0, false)
+	if hit.is_empty():
+		return
+	var at := RoadNet.pavement_point(hit[0], hit[1], 1 if Game.rng.randf() < 0.5 else -1)
+	if map.is_water(at) or map.in_building(at) or at.distance_to(pp) < 25.0:
+		return
+	var k := Crate.new()
+	k.kind = Crate.roll(Game.rng)
+	add_child(k)
+	k.global_position = at
 
 
 func _car_near(p: Vector2, r: float) -> bool:
@@ -293,7 +335,8 @@ func _police(dt: float) -> void:
 	if lvl > 0 and _police_tick <= 0.0:
 		_police_tick = 3.0
 		if cops.size() < mini(lvl + 1, 5):
-			var hit := RoadNet.nearest(_ring_point(pp), 50.0)
+			var ra := Game.rng.randf() * TAU
+			var hit := RoadNet.nearest(pp + Vector2(cos(ra), sin(ra)) * Game.rng.randf_range(40.0, 70.0), 50.0)
 			if not hit.is_empty():
 				var at := RoadNet.lane_point(hit[0], hit[1], 1)
 				var c := spawn_car("police", at, (pp - at).angle())
@@ -303,7 +346,31 @@ func _police(dt: float) -> void:
 		for c in cops:
 			(c as Car).ai = "traffic"
 			(c as Car).siren = false
+		for n in get_tree().get_nodes_in_group("cops"):
+			if (n as NPC).state == "arrest":
+				(n as NPC).state = "walk"
 		return
+	# A cop car that's caught up stops and the polis jump oot after ye.
+	_cop_foot_t -= dt
+	if _cop_foot_t <= 0.0:
+		_cop_foot_t = 1.0
+		var on_foot := get_tree().get_nodes_in_group("cops").filter(func(n): return (n as NPC).state == "arrest" and not (n as NPC).down)
+		for c in cops:
+			var car := c as Car
+			if on_foot.size() >= 2 + lvl or car.wrecked:
+				break
+			if car.global_position.distance_to(pp) < 16.0 and absf(car.speed) < 6.0 and not car.driver_look.is_empty():
+				for k in (2 if lvl >= 2 else 1):
+					var cop := NPC.new()
+					cop.setup("police")
+					cop.state = "arrest"
+					if lvl >= 3:
+						cop.weapon = "pistol"
+					add_actor(cop, map.find_open_spot(car.global_position + Vector2.from_angle(car.rotation + PI * 0.5 * (1 - 2 * k)) * 2.2, 0.4, 8.0))
+					on_foot.append(cop)
+					bark(cop, ["Polis! Stay where ye are!", "Right, you're lifted!", "Doon on the ground!"][Game.rng.randi() % 3])
+				car.driver_look = {}
+				car.ai = "parked"
 	# Seen? Any cop within 70 m keeps the heat on; out of sight it cools.
 	var near := 999.0
 	for c in cops:
@@ -312,10 +379,10 @@ func _police(dt: float) -> void:
 		_lost_sight = 0.0
 		Game.heat = maxf(Game.heat, Game.STAR_HEAT[lvl])
 		# Lifted: on foot next to a stopped cop car, or boxed in a motor.
-		var still: bool = Game.player.car == null or absf(Game.player.car.speed) < 1.0
+		var still: bool = Game.player.car != null and absf(Game.player.car.speed) < 1.0
 		if near < 5.0 and still:
 			_bust_t += dt
-			if _bust_t > (1.2 if Game.player.car == null else 3.0):
+			if _bust_t > 3.0:
 				_bust_t = 0.0
 				Game.player_busted.emit()
 		else:
@@ -331,23 +398,42 @@ var _bust_t := 0.0
 
 
 func _on_wasted() -> void:
-	hud.notify("WASTED", 3.0)
+	Game.lives -= 1
+	hud.big("WASTED", Color(0.9, 0.1, 0.1))
+	sfx("boom")
 	await get_tree().create_timer(3.0).timeout
-	_respawn("Ye wake up in the Royal. The nurse says ye were 'very sweary'. -£100")
+	if Game.lives <= 0:
+		hud.big("GAME OWER, PAL", Color(1, 0.8, 0.2))
+		await get_tree().create_timer(3.0).timeout
+		Game.lives = 3
+		Game.multiplier = 1
+		Game.add_cash(-Game.cash / 2)
+		_respawn("Ye've used up a' yer lives. Half yer cash is gone, the multiplier's back to x1. Start again, wee man.")
+	else:
+		_respawn("Ye wake up in the Royal. The nurse says ye were 'very sweary'. -£100. %d %s left." % [Game.lives, "life" if Game.lives == 1 else "lives"])
 
 
 func _on_busted() -> void:
-	hud.notify("LIFTED", 3.0)
+	if Game.player.dead or hud.big_showing():
+		return
+	hud.big("LIFTED", Color(0.3, 0.5, 1.0))
+	var m := Game.player as Mick
 	await get_tree().create_timer(2.5).timeout
-	_respawn("A night in the cells at Helen Street. -£150 fine.")
+	m.weapons = {"fists": 1}
+	m.weapon = "fists"
+	if Game.multiplier > 1:
+		Game.multiplier -= 1
+	_respawn("A night in the cells at Helen Street. They took yer guns and fined ye £150.")
 
 
 func _respawn(msg: String) -> void:
 	var m := Game.player as Mick
 	if m.car:
-		m.exit_car()
-	Game.add_cash(-100 if msg.contains("Royal") else -150)
+		m.exit_car(true)
+	Game.add_cash(-100 if msg.contains("Royal") else (-150 if msg.contains("cells") else 0))
 	Game.clear_wanted()
+	for n in get_tree().get_nodes_in_group("cops"):
+		n.queue_free()
 	m.dead = false
 	m.down = false
 	m.health = m.max_health
@@ -355,28 +441,151 @@ func _respawn(msg: String) -> void:
 	map.load_around(m.global_position)
 	camera.global_position = m.global_position
 	camera.reset_smoothing()
-	hud.notify(msg, 4.0)
+	hud.notify(msg, 4.5)
+	Game.save_game()
 
 
 ## A shot from `from` along dir: hits the first person or motor in the way.
-func shoot(from: Node2D, dir: Vector2, dmg: float) -> void:
+func shoot(from: Node2D, dir: Vector2, dmg: float, reach := 30.0) -> void:
 	var space := get_world_2d().direct_space_state
-	var a := from.global_position + dir * 0.5
-	var b := a + dir * 30.0
+	var a := from.global_position + dir * 0.2
+	var b := a + dir * reach
 	var q := PhysicsRayQueryParameters2D.create(a, b, 1 | 2 | 4)
 	q.exclude = [from.get_rid()]
+	q.hit_from_inside = true
 	var hit := space.intersect_ray(q)
 	var end := b
 	if not hit.is_empty():
 		end = hit.position
 		var col = hit.collider
 		if col is Person:
-			(col as Person).take_hit(dmg, from)
+			var pz := col as Person
+			var was_down := pz.down
+			pz.take_hit(dmg, from)
+			blood(pz.global_position, dir, 0.5)
+			if pz.down and not was_down and from == Game.player and pz != Game.player:
+				pz.die()
+				blood(pz.global_position, dir, 1.1)
 		elif col is Car:
-			(col as Car)._crash(dmg * 0.6)
+			(col as Car)._crash(dmg * 0.6, from == Game.player)
 	_tracers.append([a, end, 0.08])
 	sfx("shot")
 	witness_crime(from.global_position, 2.0 if from == Game.player else 0.0)
+
+
+## Rocket: flies straight and goes bang at the first thing it hits.
+func rocket(from: Node2D, dir: Vector2) -> void:
+	var space := get_world_2d().direct_space_state
+	var a := from.global_position + dir * 0.2
+	var q := PhysicsRayQueryParameters2D.create(a, a + dir * 45.0, 1 | 2 | 4)
+	q.exclude = [from.get_rid()]
+	q.hit_from_inside = true
+	var hit := space.intersect_ray(q)
+	var end: Vector2 = hit.position if not hit.is_empty() else a + dir * 45.0
+	_tracers.append([a, end, 0.25])
+	if not hit.is_empty() and hit.collider is Car:
+		var hc := hit.collider as Car
+		hc.blamed = hc.blamed or from == Game.player
+		hc.explode()
+	sfx("shot")
+	explode(end, 6.0, from)
+	witness_crime(from.global_position, 3.0)
+
+
+## Flamethrower: a short cone of fire that sets folk and motors alight.
+func flame(from: Node2D, dir: Vector2) -> void:
+	var o := from.global_position + dir * 0.7
+	for k in 2:
+		_flames.append([o, dir.rotated(randf_range(-0.2, 0.2)) * randf_range(9.0, 13.0), 0.55])
+	for n in get_tree().get_nodes_in_group("people"):
+		var p := n as Person
+		if p == from or p.dead:
+			continue
+		var to := p.global_position - o
+		if to.length() < 7.0 and to.normalized().dot(dir) > 0.8:
+			if p is NPC:
+				(p as NPC).ignite(from)
+				p.take_hit(4.0, from)
+			else:
+				p.take_hit(3.0, from)
+	for c in get_tree().get_nodes_in_group("cars"):
+		var car := c as Car
+		var to2 := car.global_position - o
+		if to2.length() < 7.5 and to2.normalized().dot(dir) > 0.75 and not car.exploded:
+			car._crash(2.5, from == Game.player)
+	if Game.rng.randf() < 0.1:
+		witness_crime(from.global_position, 1.0)
+
+
+## A big bang: kills folk close by, knocks the rest flat, sets off other motors.
+func explode(at: Vector2, radius: float, blame: Node) -> void:
+	_booms.append([at, radius, 0.6])
+	scorch(at, radius * 0.45)
+	sfx("boom")
+	if camera:
+		_shake = 0.5
+	var by_mick: bool = blame == Game.player or (blame is Car and (blame as Car).blamed)
+	for n in get_tree().get_nodes_in_group("people"):
+		var p := n as Person
+		var d := p.global_position.distance_to(at)
+		if d > radius or (p == Game.player and Game.player.car):
+			continue
+		var who: Node = Game.player if by_mick else blame
+		if Game.mission_actor(p) != "":
+			if not p.down:
+				p.knock_down(3.0)
+			continue
+		if d < radius * 0.55:
+			if p == Game.player:
+				p.take_hit(60.0, blame)
+			else:
+				p.take_hit(999.0, who)
+				p.die()
+				blood(p.global_position, (p.global_position - at).normalized(), 0.8)
+				if p is NPC:
+					(p as NPC).ignite(who)
+		else:
+			p.take_hit(20.0, who)
+			if not p.down:
+				p.knock_down(3.0)
+	for c in get_tree().get_nodes_in_group("cars"):
+		var car := c as Car
+		if car.exploded or car == blame:
+			continue
+		var d2 := car.global_position.distance_to(at)
+		if d2 < radius * 1.3:
+			if by_mick:
+				car.blamed = true
+			car.velocity += (car.global_position - at).normalized() * 8.0
+			car._crash(140.0 * (1.0 - d2 / (radius * 1.3)) + 20.0)
+	if by_mick:
+		witness_crime(at, 2.0)
+
+
+var _shake := 0.0
+
+
+func blood(at: Vector2, dir: Vector2, amount: float) -> void:
+	if not Game.settings.get("blood", true):
+		return
+	for k in int(2 + amount * 3):
+		var p := at + dir * randf_range(0.0, 0.9 * amount) + Vector2(randf_range(-0.35, 0.35), randf_range(-0.35, 0.35)) * amount
+		_decal(p, randf_range(0.12, 0.3) * (0.6 + amount), Color(0.45, 0.02, 0.02, 0.85))
+
+
+func splat(at: Vector2, dir: Vector2) -> void:
+	blood(at, dir, 1.4)
+	sfx("splat")
+
+
+func scorch(at: Vector2, r: float) -> void:
+	_decal(at, r, Color(0.05, 0.05, 0.05, 0.6))
+
+
+func _decal(p: Vector2, r: float, c: Color) -> void:
+	_decals.append([p, r, c])
+	if _decals.size() > 160:
+		_decals.pop_front()
 
 
 func bark(who: Node2D, text: String) -> void:
@@ -398,6 +607,23 @@ func _update_night() -> void:
 
 
 func _draw() -> void:
+	for dc in _decals:
+		draw_circle(dc[0], dc[1], dc[2])
+	for ss in spray_shops:
+		var sp: Vector2 = ss[0]
+		if sp.distance_to(Game.player.global_position) < 120.0:
+			draw_rect(Rect2(sp - Vector2(5, 5), Vector2(10, 10)), Color(0.15, 0.6, 0.85, 0.25))
+			draw_rect(Rect2(sp - Vector2(5, 5), Vector2(10, 10)), Color(0.2, 0.8, 1.0, 0.8), false, 0.25)
+			_world_text(sp + Vector2(0, -6.2), "SPRAY YA BASS", 0.05, Color(0.5, 0.95, 1.0))
+	for fl in _flames:
+		var life: float = fl[2]
+		draw_circle(fl[0], 0.3 + (0.55 - life) * 1.6, Color(1.0, 0.35 + life, 0.05, life * 1.4))
+	for bm in _booms:
+		var k: float = 1.0 - bm[2] / 0.6
+		var r: float = bm[1] * (0.4 + k * 0.8)
+		draw_circle(bm[0], r, Color(1.0, 0.55, 0.1, 0.8 * (1.0 - k)))
+		draw_circle(bm[0], r * 0.6, Color(1.0, 0.9, 0.5, 0.9 * (1.0 - k)))
+		draw_arc(bm[0], r * 1.2, 0, TAU, 24, Color(0.3, 0.3, 0.3, 0.5 * (1.0 - k)), 0.6)
 	for t in _tracers:
 		draw_line(t[0], t[1], Color(1, 0.9, 0.5, 0.9), 0.08)
 	var f := ThemeDB.fallback_font
@@ -410,16 +636,34 @@ func _draw() -> void:
 		draw_set_transform(p, 0, Vector2(0.025, 0.025))
 		draw_string(f, Vector2(-w * 20.0, 6.0), txt, HORIZONTAL_ALIGNMENT_CENTER, w * 40.0, 18, Color(0.05, 0.05, 0.05))
 		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
-	# Mission markers (green M) nearby.
+	# Story missions: a red phone box that rings when ye're close.
+	var ring := fmod(Time.get_ticks_msec() * 0.001, 1.6) < 0.8
 	for m in markers:
 		var mp: Vector2 = m[1]
-		if mp.distance_to(Game.player.global_position) < 90.0:
-			var pulse := 1.6 + sin(Time.get_ticks_msec() * 0.005) * 0.2
-			draw_circle(mp, pulse, Color(0.1, 0.9, 0.3, 0.35))
-			draw_arc(mp, pulse, 0, TAU, 20, Color(0.1, 1.0, 0.4), 0.15)
-			draw_set_transform(mp, 0, Vector2(0.06, 0.06))
-			draw_string(f, Vector2(-20, 12), "M", HORIZONTAL_ALIGNMENT_CENTER, 40, 32, Color.WHITE)
-			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		if mp.distance_to(Game.player.global_position) < 110.0:
+			_phone_box(mp, Color(0.8, 0.08, 0.08), ring)
+	for jb in job_boxes:
+		var jp: Vector2 = jb[0]
+		if jp.distance_to(Game.player.global_position) < 110.0:
+			_phone_box(jp, Color(0.95, 0.75, 0.1), ring and jb[1] <= 0.0 and Game.mission == null)
+
+
+func _phone_box(p: Vector2, c: Color, ringing: bool) -> void:
+	draw_rect(Rect2(p + Vector2(-0.55, -0.55) + Vector2(0.2, 0.25), Vector2(1.1, 1.1)), Color(0, 0, 0, 0.3))
+	draw_rect(Rect2(p + Vector2(-0.55, -0.55), Vector2(1.1, 1.1)), c)
+	draw_rect(Rect2(p + Vector2(-0.4, -0.4), Vector2(0.8, 0.8)), c.lightened(0.25))
+	draw_rect(Rect2(p + Vector2(-0.12, -0.12), Vector2(0.24, 0.24)), Color(1, 1, 0.85))
+	if ringing:
+		var ph := fmod(Time.get_ticks_msec() * 0.002, 1.0)
+		for k in 2:
+			var rr := 1.2 + fmod(ph + k * 0.5, 1.0) * 2.2
+			draw_arc(p, rr, 0, TAU, 20, Color(1, 1, 1, 0.8 * (1.0 - fmod(ph + k * 0.5, 1.0))), 0.15)
+
+
+func _world_text(p: Vector2, txt: String, sc: float, c: Color) -> void:
+	draw_set_transform(p, 0, Vector2(sc, sc))
+	draw_string(ThemeDB.fallback_font, Vector2(-200, 8), txt, HORIZONTAL_ALIGNMENT_CENTER, 400, 22, c)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
 
 # --- Missions ------------------------------------------------------------------------
@@ -434,9 +678,17 @@ func _build_markers() -> void:
 	hud.set_markers(markers)
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	for jb in job_boxes:
+		jb[1] = maxf(0.0, float(jb[1]) - dt)
 	if Game.mission or Game.player == null or Game.player.dead:
 		return
+	for jb in job_boxes:
+		var jp: Vector2 = jb[0]
+		if jb[1] <= 0.0 and Game.player.car == null and Game.player.global_position.distance_to(jp) < 2.0:
+			jb[1] = 90.0
+			_start_job(jp)
+			return
 	for m in markers:
 		var mp: Vector2 = m[1]
 		if Game.player.global_position.distance_to(mp) < 2.4 and Game.player.car == null:
@@ -454,6 +706,119 @@ func _start_mission(id: String) -> void:
 	_build_markers()
 
 
+func _start_job(at: Vector2) -> void:
+	var j := OddJob.start(self, at)
+	await j.done
+	Game.mission = null
+	Game.save_game()
+
+
+## Spray Ya Bass (respray, loses the polis) and Tam's yellow phone boxes.
+func _place_shops() -> void:
+	spray_shops.clear()
+	for lm in [["dalmuir", Vector2(60, 40)], ["finnieston_crane", Vector2(-40, -70)], ["barrowland", Vector2(50, -40)], ["byres_road", Vector2(-50, 60)], ["peoples_palace", Vector2(-60, -50)]]:
+		var base: Vector2 = map.landmark(lm[0])
+		if base == Vector2.ZERO:
+			continue
+		var hit := RoadNet.nearest(base + lm[1], 60.0)
+		if not hit.is_empty():
+			spray_shops.append([RoadNet.sample(hit[0], hit[1])[0], lm[0]])
+	job_boxes.clear()
+	for lm2 in ["dalmuir", "clydebank_station", "george_square", "byres_road", "barrowland", "kelvingrove", "central_station", "riverside_museum", "cathedral", "peoples_palace"]:
+		var b2: Vector2 = map.landmark(lm2)
+		if b2 == Vector2.ZERO:
+			continue
+		var h2 := RoadNet.nearest(b2 + Vector2(22, -18), 60.0, false)
+		if not h2.is_empty():
+			var jp := RoadNet.pavement_point(h2[0], h2[1], 1)
+			if not map.is_water(jp):
+				job_boxes.append([jp, 0.0])
+
+
+## The arcade bits every frame: frenzy clock, sprays, ringing phones, engine noise.
+func _arcade(dt: float) -> void:
+	var m: Mick = Game.player
+	if Game.frenzy_t > 0.0:
+		Game.frenzy_t -= dt
+		if Game.frenzy_count >= Game.frenzy_goal:
+			Game.frenzy_t = 0.0
+			Game.award(1000, m.global_position, "RAMMY!")
+			Game.bump_multiplier()
+			hud.big("RAMMY COMPLETE!", Color(1, 0.85, 0.2))
+			_end_frenzy()
+		elif Game.frenzy_t <= 0.0:
+			hud.big("RAMMY OWER", Color(1, 0.4, 0.3))
+			_end_frenzy()
+	# Spray Ya Bass: drive in, lose the polis.
+	if m.car and not m.car.wrecked:
+		for ss in spray_shops:
+			if m.car.global_position.distance_to(ss[0]) < 5.5 and absf(m.car.speed) < 8.0 and _spray_cool <= 0.0:
+				_spray_cool = 6.0
+				if Game.wanted_level == 0:
+					hud.notify("SPRAY YA BASS: 'Ye're no' even wanted, pal. Come back when ye're hot.'", 3.0)
+				elif Game.cash < 500:
+					hud.notify("SPRAY YA BASS: 'Five hunner for a respray. Ye're skint. Bolt.'", 3.0)
+				else:
+					Game.add_cash(-500)
+					Game.clear_wanted()
+					m.car.paint = Color.from_hsv(randf(), 0.7, 0.75)
+					m.car.health = m.car.max_hp
+					m.car.blamed = false
+					sfx("cash")
+					hud.big("FRESH PAINT", Color(0.4, 0.9, 1))
+					hud.notify("SPRAY YA BASS: 'New colour, new plates, nae questions. Five hunner.'", 3.5)
+	_spray_cool = maxf(0.0, _spray_cool - dt)
+	# Ringing phones nearby.
+	_ring_t -= dt
+	if _ring_t <= 0.0:
+		_ring_t = 1.6
+		if Game.mission == null:
+			var near := 999.0
+			for mk in markers:
+				near = minf(near, (mk[1] as Vector2).distance_to(m.global_position))
+			for jb in job_boxes:
+				if jb[1] <= 0.0:
+					near = minf(near, (jb[0] as Vector2).distance_to(m.global_position))
+			if near < 35.0:
+				sfx("ring")
+	# Engine hum rises wi' speed; sirens get louder as the polis close in.
+	if m.car and not m.car.exploded:
+		if not _engine.playing:
+			_engine.play()
+		_engine.pitch_scale = 0.55 + clampf(absf(m.car.speed) / m.car.top, 0.0, 1.0) * 1.5 + absf(m.car.throttle) * 0.1
+	elif _engine.playing:
+		_engine.stop()
+	var sd := 999.0
+	for c in get_tree().get_nodes_in_group("cars"):
+		if (c as Car).siren:
+			sd = minf(sd, (c as Node2D).global_position.distance_to(m.global_position))
+	if sd < 120.0:
+		if not _siren.playing:
+			_siren.play()
+		_siren.volume_db = lerpf(-6.0, -30.0, sd / 120.0)
+	elif _siren.playing:
+		_siren.stop()
+
+
+var _spray_cool := 0.0
+
+
+func start_frenzy() -> void:
+	Game.frenzy_t = 60.0
+	Game.frenzy_count = 0
+	Game.frenzy_goal = 12
+	var m: Mick = Game.player
+	m.weapons["smg"] = int(m.weapons.get("smg", 0)) + 200
+	if m.car == null:
+		m.weapon = "smg"
+	hud.big("RAMMY!", Color(1, 0.15, 0.15))
+	hud.notify("Knock doon %d folk in 60 seconds! Here's an Uzi." % Game.frenzy_goal, 3.5)
+
+
+func _end_frenzy() -> void:
+	Game.frenzy_t = 0.0
+
+
 # --- Sound: short effects made in code ---------------------------------------------
 func _make_sounds() -> void:
 	_audio["punch"] = _noise(0.08, 900.0, 0.8)
@@ -464,6 +829,18 @@ func _make_sounds() -> void:
 	_audio["horn"] = _tone(0.35, 420.0, 0.5)
 	_audio["cash"] = _tone(0.15, 1200.0, 0.4)
 	_audio["blip"] = _tone(0.06, 880.0, 0.3)
+	_audio["boom"] = _noise(0.9, 160.0, 1.0)
+	_audio["splat"] = _noise(0.12, 500.0, 0.7)
+	_audio["pickup"] = _tone(0.18, 1500.0, 0.35)
+	_audio["ring"] = _ring_sound()
+	_engine = AudioStreamPlayer.new()
+	_engine.stream = _loop(_engine_wave())
+	_engine.volume_db = -14.0
+	add_child(_engine)
+	_siren = AudioStreamPlayer.new()
+	_siren.stream = _loop(_siren_wave())
+	_siren.volume_db = -20.0
+	add_child(_siren)
 	for i in 6:
 		var pl := AudioStreamPlayer.new()
 		pl.name = "Sfx%d" % i
@@ -502,6 +879,50 @@ static func _noise(secs: float, cutoff: float, vol: float) -> AudioStreamWAV:
 	for i in n:
 		lp += (randf() * 2.0 - 1.0 - lp) * k
 		s[i] = lp * vol * pow(1.0 - float(i) / n, 2.0)
+	return _wav(s)
+
+
+static func _loop(w: AudioStreamWAV) -> AudioStreamWAV:
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = w.data.size() / 2
+	return w
+
+
+## A rough engine: a buzzy low note wi' a wee bit o' rattle (exactly one loop long).
+static func _engine_wave() -> AudioStreamWAV:
+	var n := 2205
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / n
+		var v := sin(TAU * 8.0 * t) * 0.5 + sin(TAU * 16.0 * t) * 0.25 + (fmod(t * 24.0, 1.0) - 0.5) * 0.35
+		s[i] = v * 0.6
+	return _wav(s)
+
+
+## Nee-naw: two tones, half a second each.
+static func _siren_wave() -> AudioStreamWAV:
+	var n := 22050
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var ph := 0.0
+	for i in n:
+		var hz := 720.0 if i < n / 2 else 960.0
+		ph += TAU * hz / 22050.0
+		s[i] = (sin(ph) * 0.6 + sin(ph * 2.0) * 0.15) * 0.5
+	return _wav(s)
+
+
+## A phone box ringin': brrring-brrring.
+static func _ring_sound() -> AudioStreamWAV:
+	var n := int(0.9 * 22050)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / 22050.0
+		var on := 1.0 if fmod(t, 0.45) < 0.32 else 0.0
+		s[i] = sin(TAU * 1100.0 * t) * (0.6 + 0.4 * signf(sin(TAU * 25.0 * t))) * on * 0.25
 	return _wav(s)
 
 

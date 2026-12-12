@@ -60,6 +60,10 @@ func _process(dt: float) -> void:
 		line_done.emit()
 	_notice_t -= dt
 	_toast_t -= dt
+	_big_t -= dt
+	for pu in _popups:
+		pu[2] -= dt
+	_popups = _popups.filter(func(pu): return pu[2] > 0.0)
 	_fade = move_toward(_fade, _fade_target, dt * 2.0)
 	_layout_buttons()
 	_apply_stick()
@@ -107,6 +111,38 @@ func set_mission_marks(list: Array) -> void:
 	_mission_marks = list
 
 
+## "+£20" etc floating up from a spot in the world.
+func popup(world_pos: Vector2, text: String, col := Color(1, 0.9, 0.3)) -> void:
+	_popups.append([world_pos, Game.clean(text), 1.4, col])
+	if _popups.size() > 12:
+		_popups.pop_front()
+
+
+## Huge centre-screen word: WASTED, LIFTED, JOB DONE...
+func big(text: String, col: Color) -> void:
+	_big = text
+	_big_col = col
+	_big_t = 2.8
+
+
+func big_showing() -> bool:
+	return _big_t > 0.0 and (_big == "LIFTED" or _big == "WASTED")
+
+
+func stick_active() -> bool:
+	return _stick_id >= 0
+
+
+func stick_vector() -> Vector2:
+	return _stick_vec
+
+
+var _popups: Array = []
+var _big := ""
+var _big_col := Color.WHITE
+var _big_t := 0.0
+
+
 func ask(question: String, options: Array) -> int:
 	_question = question
 	_options = options
@@ -137,8 +173,13 @@ func _layout_buttons() -> void:
 		_buttons.append(["punch", Vector2(right, bottom - 30.0 * s), r * 1.1, "PUNCH", false])
 		_buttons.append(["enter", Vector2(right - 140.0 * s, bottom + 10.0 * s), r * 0.85, "MOTOR", false])
 		_buttons.append(["run", Vector2(right - 40.0 * s, bottom - 165.0 * s), r * 0.8, "RUN", true])
-		if m and (m.weapons.has("pistol") or m.weapons.has("smg") or m.weapons.has("shotgun")):
-			_buttons.append(["shoot", Vector2(right - 165.0 * s, bottom - 110.0 * s), r * 0.8, "SHOOT", false])
+		var has_gun := false
+		if m:
+			for g in Mick.GUNS:
+				if int(m.weapons.get(g, 0)) > 0:
+					has_gun = true
+		if has_gun:
+			_buttons.append(["shoot", Vector2(right - 165.0 * s, bottom - 110.0 * s), r * 0.85, "SHOOT", true])
 		if m and m.weapons.size() > 1:
 			_buttons.append(["weapon", Vector2(right - 270.0 * s, bottom + 20.0 * s), r * 0.6, "SWAP", false])
 	_buttons.append(["map", Vector2(screen.x - 50.0 * s, 150.0 * s), 34.0 * s, "MAP", false])
@@ -236,11 +277,11 @@ func _apply_stick() -> void:
 
 
 # --- Pause menu -----------------------------------------------------------------
-const PAUSE_ITEMS := ["Resume", "Swearing: %s", "Buttons: %s", "Left-handed: %s", "Fault log", "Quit"]
+const PAUSE_ITEMS := ["Resume", "Swearing: %s", "Blood: %s", "Driving: %s", "Buttons: %s", "Left-handed: %s", "Fault log", "Quit"]
 
 func _pause_rect(i: int) -> Rect2:
 	var w := 460.0
-	return Rect2(screen.x * 0.5 - w * 0.5, 150.0 + i * 70.0, w, 58.0)
+	return Rect2(screen.x * 0.5 - w * 0.5, 110.0 + i * 64.0, w, 54.0)
 
 
 func _pause_label(i: int) -> String:
@@ -249,8 +290,12 @@ func _pause_label(i: int) -> String:
 		1:
 			return s % ("ON" if Game.settings.profanity else "BLEEPED")
 		2:
-			return s % ("Big" if float(Game.settings.button_scale) > 1.05 else "Normal")
+			return s % ("ON" if Game.settings.get("blood", true) else "OFF")
 		3:
+			return s % ("point the stick" if Game.settings.get("drive_stick", true) else "GAS + steer")
+		4:
+			return s % ("Big" if float(Game.settings.button_scale) > 1.05 else "Normal")
+		5:
 			return s % ("ON" if Game.settings.left_handed else "OFF")
 	return s
 
@@ -268,12 +313,16 @@ func _pause_tap(p: Vector2) -> void:
 				1:
 					Game.settings.profanity = not Game.settings.profanity
 				2:
-					Game.settings.button_scale = 1.0 if float(Game.settings.button_scale) > 1.05 else 1.25
+					Game.settings.blood = not Game.settings.get("blood", true)
 				3:
-					Game.settings.left_handed = not Game.settings.left_handed
+					Game.settings.drive_stick = not Game.settings.get("drive_stick", true)
 				4:
-					_showing_faults = true
+					Game.settings.button_scale = 1.0 if float(Game.settings.button_scale) > 1.05 else 1.25
 				5:
+					Game.settings.left_handed = not Game.settings.left_handed
+				6:
+					_showing_faults = true
+				7:
 					get_tree().quit()
 			Game.save_settings()
 
@@ -342,10 +391,26 @@ func _on_draw() -> void:
 		_ui.draw_rect(Rect2(24, 128, 200 * clampf(m.health / m.max_health, 0, 1), 12), Color(0.85, 0.2, 0.2))
 		if m.armour > 0.0:
 			_ui.draw_rect(Rect2(24, 144, 200 * clampf(m.armour / 100.0, 0, 1), 8), Color(0.3, 0.6, 1.0))
-		var wtxt: String = m.weapon.capitalize()
-		if m.weapon in ["pistol", "smg", "shotgun"]:
+		var wtxt: String = String(Mick.GUN_NAMES.get(m.weapon, m.weapon.capitalize()))
+		if m.weapon in Mick.GUNS:
 			wtxt += "  %d" % int(m.weapons.get(m.weapon, 0))
 		_text(Vector2(24, 178), wtxt, 22, Color(1, 0.9, 0.6))
+	# Lives and multiplier, under the stars.
+	_text(Vector2(w - 330, 146), "LIVES %d" % Game.lives, 22, Color(1, 0.55, 0.7))
+	_text(Vector2(w - 200, 146), "x%d" % Game.multiplier, 30, Color(1, 0.85, 0.2))
+	if Game.frenzy_t > 0.0:
+		_text(Vector2(0, 150), "RAMMY!  %d / %d   %d s" % [Game.frenzy_count, Game.frenzy_goal, int(Game.frenzy_t)], 34, Color(1, 0.25, 0.2), HORIZONTAL_ALIGNMENT_CENTER, w)
+	# Floating cash popups.
+	var ct := _ui.get_viewport().get_canvas_transform()
+	for pu in _popups:
+		var sp: Vector2 = ct * (pu[0] as Vector2) + Vector2(0, -60.0 * (1.4 - float(pu[2])))
+		var pc: Color = pu[3]
+		pc.a = clampf(float(pu[2]), 0.0, 1.0)
+		_text(sp - Vector2(200, 0), pu[1], 26, pc, HORIZONTAL_ALIGNMENT_CENTER, 400)
+	if _big_t > 0.0:
+		var bc := _big_col
+		bc.a = clampf(_big_t, 0.0, 1.0)
+		_text(Vector2(0, h * 0.45), _big, 92, bc, HORIZONTAL_ALIGNMENT_CENTER, w)
 	# Wanted stars.
 	for i in 5:
 		var c := Vector2(w - 330 + i * 46, 46)
@@ -364,7 +429,8 @@ func _on_draw() -> void:
 	_text(Vector2(bx + 120, 112), labels[1], 16, Color(1, 0.35, 0.35), HORIZONTAL_ALIGNMENT_RIGHT, 100)
 	# Objective.
 	if _objective != "":
-		_text(Vector2(w * 0.2, 60), _objective, 24, Color(1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, w * 0.42)
+		_ui.draw_multiline_string_outline(font, Vector2(w * 0.2, 46), _objective, HORIZONTAL_ALIGNMENT_CENTER, w * 0.5, 22, 2, 6, Color(0, 0, 0, 0.85))
+		_ui.draw_multiline_string(font, Vector2(w * 0.2, 46), _objective, HORIZONTAL_ALIGNMENT_CENTER, w * 0.5, 22, 2, Color(1, 1, 0.75))
 	# Pointer to mission targets off screen.
 	_draw_arrows()
 	# Subtitles.
@@ -432,7 +498,7 @@ func _draw_arrows() -> void:
 			var d: float = (mk[1] as Vector2).distance_to(Game.player.global_position)
 			if d < bd:
 				bd = d
-				best = [mk[1], Color(0.2, 1.0, 0.4)]
+				best = [mk[1], Color(1.0, 0.3, 0.3)]
 		if not best.is_empty():
 			marks.append(best)
 	var centre := screen * 0.5
@@ -462,9 +528,17 @@ func _draw_map() -> void:
 	var org := Vector2((screen.x - size.x) * 0.5, 70)
 	_ui.draw_texture_rect(_map_tex, Rect2(org, size), false)
 	var to_screen := func(p: Vector2) -> Vector2: return org + (p - wr.position) * fit
+	if Game.main:
+		for jb in Game.main.job_boxes:
+			var jsp: Vector2 = to_screen.call(jb[0])
+			_ui.draw_rect(Rect2(jsp - Vector2(6, 6), Vector2(12, 12)), Color(0.95, 0.75, 0.1))
+		for ss in Game.main.spray_shops:
+			var ssp: Vector2 = to_screen.call(ss[0])
+			_ui.draw_circle(ssp, 8, Color(0.2, 0.8, 1.0))
+			_text(ssp + Vector2(-10, 6), "S", 15, Color.BLACK, HORIZONTAL_ALIGNMENT_CENTER, 20, false)
 	for mk in _markers:
 		var sp: Vector2 = to_screen.call(mk[1])
-		_ui.draw_circle(sp, 9, Color(0.1, 0.9, 0.3))
+		_ui.draw_rect(Rect2(sp - Vector2(9, 9), Vector2(18, 18)), Color(0.85, 0.08, 0.08))
 		_text(sp + Vector2(-10, 6), "M", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 20, false)
 	for mm in _mission_marks:
 		_ui.draw_circle(to_screen.call(mm[0]), 8, mm[1])
@@ -474,7 +548,7 @@ func _draw_map() -> void:
 		var pp: Vector2 = to_screen.call(Game.player.global_position)
 		_ui.draw_circle(pp, 10, Color.WHITE)
 		_ui.draw_circle(pp, 6, Color(0.9, 0.1, 0.1))
-	_text(Vector2(0, 46), "GLESGA  (tap tae close)   Green M: missions   Yellow: hame", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, screen.x)
+	_text(Vector2(0, 46), "GLESGA (tap tae close)   Red M: story   Yellow: Tam's jobs   Blue S: Spray Ya Bass   Circle: hame", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, screen.x)
 
 
 func _draw_pause() -> void:

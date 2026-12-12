@@ -5,12 +5,13 @@ extends CharacterBody2D
 ## mission getaway driver. Runs folk over, crashes, wrecks, sinks in the Clyde.
 
 const TYPES := {
-	"hatchback": {"size": Vector2(3.9, 1.75), "top": 26.0, "accel": 9.0, "colors": [Color(0.6, 0.1, 0.1), Color(0.15, 0.3, 0.55), Color(0.75, 0.75, 0.78), Color(0.2, 0.2, 0.22), Color(0.42, 0.5, 0.36)]},
-	"saloon": {"size": Vector2(4.6, 1.85), "top": 32.0, "accel": 10.5, "colors": [Color(0.1, 0.1, 0.12), Color(0.55, 0.55, 0.6), Color(0.3, 0.05, 0.08), Color(0.9, 0.9, 0.92)]},
-	"cab": {"size": Vector2(4.5, 1.9), "top": 27.0, "accel": 8.5, "colors": [Color(0.06, 0.06, 0.07)]},
-	"van": {"size": Vector2(5.2, 2.05), "top": 24.0, "accel": 7.0, "colors": [Color(0.92, 0.92, 0.92), Color(0.85, 0.85, 0.4), Color(0.25, 0.3, 0.45)]},
-	"bus": {"size": Vector2(11.0, 2.55), "top": 19.0, "accel": 4.5, "colors": [Color(0.5, 0.2, 0.6)]},
-	"police": {"size": Vector2(4.6, 1.85), "top": 34.0, "accel": 11.5, "colors": [Color(0.95, 0.95, 0.97)]},
+	"hatchback": {"size": Vector2(3.9, 1.75), "top": 36.0, "accel": 17.0, "turn": 3.3, "hp": 90.0, "colors": [Color(0.6, 0.1, 0.1), Color(0.15, 0.3, 0.55), Color(0.75, 0.75, 0.78), Color(0.2, 0.2, 0.22), Color(0.42, 0.5, 0.36)]},
+	"saloon": {"size": Vector2(4.6, 1.85), "top": 42.0, "accel": 19.0, "turn": 3.0, "hp": 110.0, "colors": [Color(0.1, 0.1, 0.12), Color(0.55, 0.55, 0.6), Color(0.3, 0.05, 0.08), Color(0.9, 0.9, 0.92)]},
+	"sports": {"size": Vector2(4.3, 1.8), "top": 54.0, "accel": 27.0, "turn": 3.5, "hp": 80.0, "colors": [Color(0.95, 0.75, 0.05), Color(0.85, 0.1, 0.1), Color(0.1, 0.6, 0.85)]},
+	"cab": {"size": Vector2(4.5, 1.9), "top": 36.0, "accel": 15.0, "turn": 3.1, "hp": 130.0, "colors": [Color(0.06, 0.06, 0.07)]},
+	"van": {"size": Vector2(5.2, 2.05), "top": 31.0, "accel": 12.0, "turn": 2.6, "hp": 140.0, "colors": [Color(0.92, 0.92, 0.92), Color(0.85, 0.85, 0.4), Color(0.25, 0.3, 0.45)]},
+	"bus": {"size": Vector2(11.0, 2.55), "top": 24.0, "accel": 7.0, "turn": 1.5, "hp": 260.0, "colors": [Color(0.5, 0.2, 0.6)]},
+	"police": {"size": Vector2(4.6, 1.85), "top": 46.0, "accel": 21.0, "turn": 3.2, "hp": 140.0, "colors": [Color(0.95, 0.95, 0.97)]},
 }
 
 var kind := "hatchback"
@@ -20,7 +21,12 @@ var top := 26.0
 var accel := 9.0
 var speed := 0.0                # along the nose (m/s, negative = reverse)
 var health := 100.0
+var max_hp := 100.0
+var turn := 3.0
 var wrecked := false
+var burning := 0.0              # >0: on fire, counting doon to the bang
+var exploded := false
+var blamed := false             # Mick's to blame for whatever happens to it
 var in_water := false
 var siren := false
 var ai := ""                    # "", "parked", "traffic", "chase", "police"
@@ -42,6 +48,8 @@ var _dir := 1
 var _s := 0.0
 var _stuck := 0.0
 var _sink := 0.0
+var _replan := 0.0
+var _driver_checked := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -51,6 +59,9 @@ func setup(kind_: String, col = null) -> void:
 	size = d.size
 	top = d.top
 	accel = d.accel
+	turn = d.turn
+	max_hp = d.hp
+	health = max_hp
 	var cl: Array = d.colors
 	paint = col if col is Color else cl[randi() % cl.size()]
 	siren = false
@@ -68,8 +79,6 @@ func _ready() -> void:
 	cs.shape = r
 	add_child(cs)
 	z_index = 1
-	if ai == "traffic" or ai == "police" or ai == "chase":
-		driver_look = {"jacket": Color(0.2, 0.2, 0.25)}
 
 
 func take_player() -> void:
@@ -90,6 +99,8 @@ func eject_driver() -> NPC:
 	if ai == "" or ai == "parked":
 		return null
 	ai = "parked"
+	siren = false
+	driver_look = {}
 	var n := NPC.new()
 	n.setup("police" if kind == "police" else "punter")
 	if kind == "police":
@@ -105,6 +116,17 @@ func eject_driver() -> NPC:
 
 func _physics_process(dt: float) -> void:
 	horn_t = maxf(0.0, horn_t - dt)
+	if not _driver_checked:
+		# ai is set just after the car's added, so look on the first frame.
+		_driver_checked = true
+		if ai == "traffic" or ai == "police" or ai == "chase":
+			driver_look = {"jacket": Color(0.2, 0.2, 0.25)}
+	if player_inside:
+		blamed = true
+	if burning > 0.0 and not exploded:
+		burning -= dt
+		if burning <= 0.0:
+			explode()
 	if wrecked:
 		speed = move_toward(speed, 0.0, 12.0 * dt)
 		velocity = Vector2.from_angle(rotation) * speed
@@ -123,9 +145,24 @@ func _physics_process(dt: float) -> void:
 
 func _player_input() -> void:
 	throttle = Input.get_action_strength("gas") - Input.get_action_strength("brake")
-	var st := Input.get_axis("left", "right")
-	steer = st
+	steer = Input.get_axis("left", "right")
 	handbrake = Input.is_action_pressed("handbrake")
+	# Touch: point the stick where ye want to go and the motor goes there.
+	var hud = Game.hud
+	if hud and Game.settings.get("drive_stick", true) and hud.stick_active():
+		var v: Vector2 = hud.stick_vector()
+		if v.length() > 0.3:
+			var ang := wrapf(v.angle() - rotation, -PI, PI)
+			if absf(ang) > 2.5 and speed < 4.0 and Input.get_action_strength("gas") < 0.1:
+				# Pointing behind ye from a standstill: back up.
+				steer = clampf(-signf(ang) * 1.0, -1.0, 1.0)
+				throttle = -0.8
+			else:
+				steer = clampf(ang * 2.6, -1.0, 1.0)
+				if Input.get_action_strength("brake") < 0.1:
+					throttle = maxf(throttle, clampf(v.length() * 1.15, 0.0, 1.0))
+				if absf(ang) > 1.3 and speed > 18.0:
+					handbrake = true      # yank it roond
 	if Input.is_action_just_pressed("horn"):
 		horn_t = 0.4
 		Game.main.sfx("horn")
@@ -152,12 +189,13 @@ func _drive(dt: float) -> void:
 	speed = clampf(speed, -top * 0.3, top)
 	# Steering scales with speed; reversing steers the other way.
 	var sf := clampf(absf(speed) / 6.0, 0.0, 1.0) * signf(speed)
-	var turn := 2.3 if kind != "bus" else 1.1
-	rotation += steer * turn * sf * dt * (1.25 if handbrake else 1.0)
+	# Tighter at low speed, a wee bit lazier flat oot.
+	var tr := turn * (1.0 - clampf(absf(speed) / top, 0.0, 1.0) * 0.35)
+	rotation += steer * tr * sf * dt * (1.45 if handbrake else 1.0)
 	# Grip: sideways slide dies away fast, slower on the handbrake (drift).
-	lateral = move_toward(lateral, 0.0, (6.0 if handbrake else 28.0) * dt)
+	lateral = move_toward(lateral, 0.0, (5.0 if handbrake else 26.0) * dt)
 	if handbrake:
-		speed = move_toward(speed, 0.0, 6.0 * dt)
+		speed = move_toward(speed, 0.0, 9.0 * dt)
 	velocity = Vector2.from_angle(rotation) * speed + Vector2(-sin(rotation), cos(rotation)) * lateral
 	var before := velocity.length()
 	move_and_slide()
@@ -168,25 +206,63 @@ func _drive(dt: float) -> void:
 	_run_over()
 
 
-func _crash(impact: float) -> void:
-	health -= impact * 2.2
+func _crash(impact: float, by_player := false) -> void:
+	if exploded:
+		return
+	if by_player:
+		blamed = true
+	health -= impact * (1.4 if player_inside else 2.2)
 	Game.main.sfx("crash")
 	if health <= 0.0 and not wrecked:
 		wreck()
 
 
+## Knackered: it catches fire and goes up a few seconds later.
 func wreck() -> void:
 	wrecked = true
 	health = 0.0
+	if in_water:
+		return
+	if burning <= 0.0:
+		burning = 3.5
 	if player_inside:
-		Game.notify.emit("The motor's knackered.", 2.0)
-	elif ai == "traffic":
+		Game.notify.emit("It's on fire! Get OOT!", 2.5)
+	elif ai == "traffic" or ai == "police":
 		ai = "parked"
+		siren = false
+		var who := eject_driver_quiet()
+		if who:
+			who.state = "flee"
+
+
+func eject_driver_quiet() -> NPC:
+	if driver_look.is_empty():
+		return null
+	driver_look = {}
+	var n := NPC.new()
+	n.setup("police" if kind == "police" else "punter")
+	Game.main.add_actor(n, global_position + Vector2.from_angle(rotation + PI * 0.5) * 2.4)
+	return n
+
+
+func explode() -> void:
+	if exploded:
+		return
+	exploded = true
+	wrecked = true
+	burning = 0.0
+	if player_inside and Game.player:
+		var m = Game.player
+		m.exit_car(true)
+		m.take_hit(999.0, self)
+	Game.main.explode(global_position, 7.0, self if blamed else null)
+	if blamed and not player_inside:
+		Game.award(100, global_position, "BOOM")
 
 
 ## Knock down anyone on foot in our way when moving.
 func _run_over() -> void:
-	if absf(speed) < 3.5:
+	if absf(speed) < 3.5 or exploded:
 		return
 	var half := size.x * 0.5 + 0.35
 	var fwd := Vector2.from_angle(rotation)
@@ -198,7 +274,11 @@ func _run_over() -> void:
 		var along := to.dot(fwd)
 		var side := to.dot(Vector2(-fwd.y, fwd.x))
 		if absf(along) < half and absf(side) < size.y * 0.5 + 0.35:
+			var fast := absf(speed) > 13.0
 			p.hit_by_car(self)
+			if fast and p != Game.player:
+				p.die()
+				Game.main.splat(p.global_position, Vector2.from_angle(rotation))
 			if player_inside and p != Game.player:
 				Game.main.witness_crime(p.global_position, 1.5)
 				Game.add_behaviour(-2.0)
@@ -228,11 +308,17 @@ func _ai_drive(dt: float) -> void:
 	if ai == "police" and Game.player:
 		var pp: Vector2 = Game.player.global_position
 		var d := pp.distance_to(global_position)
-		if d < 70.0:
+		_replan -= get_physics_process_delta_time()
+		if d < 45.0:
 			target = pp
-			want = 30.0 if d > 12.0 else 6.0
+			want = 24.0 if d > 14.0 else 7.0
 			if d < 5.0:
 				want = 0.0
+		elif _replan <= 0.0:
+			_replan = 2.5
+			plan_to(pp)
+		if target == Vector2.INF and route.size() > 0:
+			want = 22.0
 	if target == Vector2.INF:
 		if route.size() > 0:
 			while route_i < route.size() - 1 and route[route_i].distance_to(global_position) < 7.0:
@@ -336,7 +422,9 @@ func _draw() -> void:
 	var L := size.x
 	var W := size.y
 	var body := paint
-	if wrecked:
+	if exploded:
+		body = Color(0.13, 0.12, 0.11)
+	elif wrecked:
 		body = paint.darkened(0.6)
 	# Shadow.
 	draw_rect(Rect2(-L * 0.5 + 0.25, -W * 0.5 + 0.3, L, W), Color(0, 0, 0, 0.3))
@@ -381,7 +469,18 @@ func _draw() -> void:
 	if n > 0.2 and not wrecked:
 		var beam := PackedVector2Array([Vector2(L * 0.5, -W * 0.35), Vector2(L * 0.5 + 14.0, -W * 1.8), Vector2(L * 0.5 + 14.0, W * 1.8), Vector2(L * 0.5, W * 0.35)])
 		draw_colored_polygon(beam, Color(1, 0.95, 0.7, 0.13 * n))
-	if wrecked:
-		draw_circle(Vector2(L * 0.25, 0), 0.6, Color(0.15, 0.15, 0.15, 0.6))
+	# Smoke when it's hurtin', flames when it's on fire.
+	var tms := Time.get_ticks_msec() * 0.001
+	if (health < max_hp * 0.3 or wrecked) and not exploded:
+		for k in 3:
+			var ph := fmod(tms * 0.9 + k * 0.33, 1.0)
+			draw_circle(Vector2(L * 0.3 - ph * 2.5, sin(tms * 3.0 + k) * 0.5), 0.5 + ph * 1.2, Color(0.25, 0.25, 0.25, 0.5 * (1.0 - ph)))
+	if burning > 0.0:
+		for k in 5:
+			var fl := 0.6 + 0.4 * sin(tms * 17.0 + k * 1.7)
+			draw_circle(Vector2(L * (0.35 - k * 0.15), sin(tms * 9.0 + k) * W * 0.25), 0.45 + fl * 0.45, Color(1.0, 0.45 + fl * 0.3, 0.05, 0.85))
+		draw_circle(Vector2(L * 0.1, 0), 0.5, Color(1, 0.95, 0.6, 0.9))
+	if exploded:
+		draw_circle(Vector2(L * 0.1, 0.2), 0.7, Color(0.2, 0.2, 0.2, 0.5))
 	if horn_t > 0.0:
 		draw_arc(Vector2(L * 0.5 + 0.6, 0), 0.8, -0.8, 0.8, 8, Color(1, 1, 1, 0.6), 0.1)

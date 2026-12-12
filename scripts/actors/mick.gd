@@ -3,6 +3,10 @@ extends Person
 ## Mick Reid: bearded, Dalmuir, Clovers daft. Moves with the stick, punches,
 ## shoots, nicks motors.
 
+const GUNS := ["pistol", "smg", "shotgun", "rocket", "flamer"]
+const GUN_NAMES := {"fists": "Fists", "pistol": "Pistol", "smg": "Uzi", "shotgun": "Shotgun", "rocket": "Rocket launcher", "flamer": "Flamethrower"}
+const COOL := {"pistol": 0.32, "smg": 0.08, "shotgun": 0.75, "rocket": 1.1, "flamer": 0.07}
+
 var car: Car = null
 var weapons := {"fists": 1}     # weapon -> ammo (fists: 1)
 var armour := 0.0
@@ -38,11 +42,11 @@ func _physics_process(dt: float) -> void:
 	var running := Input.is_action_pressed("run") or dir.length() > 0.95
 	move_toward_dir(dir, 5.6 if running else 2.6, dt)
 	if Input.is_action_just_pressed("punch"):
-		if weapon in ["pistol", "smg", "shotgun"]:
+		if weapon in GUNS:
 			shoot()
 		else:
 			punch()
-	if Input.is_action_just_pressed("shoot"):
+	if Input.is_action_pressed("shoot") or (Input.is_action_pressed("punch") and weapon in ["smg", "flamer"]):
 		shoot()
 	if Input.is_action_just_pressed("weapon"):
 		next_weapon()
@@ -59,7 +63,7 @@ func next_weapon() -> void:
 	var list: Array = weapons.keys()
 	var i := list.find(weapon)
 	weapon = list[(i + 1) % list.size()]
-	Game.notify.emit(weapon.capitalize(), 1.0)
+	Game.notify.emit(String(GUN_NAMES.get(weapon, weapon.capitalize())), 1.0)
 
 
 func give_weapon(w: String, ammo: int) -> void:
@@ -68,39 +72,57 @@ func give_weapon(w: String, ammo: int) -> void:
 
 
 func shoot() -> void:
-	if not weapon in ["pistol", "smg", "shotgun"]:
-		if weapons.has("pistol") and int(weapons.pistol) > 0:
-			weapon = "pistol"
-		else:
-			punch()
+	if not weapon in GUNS:
+		var best_w := ""
+		for w in GUNS:
+			if int(weapons.get(w, 0)) > 0:
+				best_w = w
+				break
+		if best_w == "":
+			if Input.is_action_just_pressed("shoot") or Input.is_action_just_pressed("punch"):
+				punch()
 			return
+		weapon = best_w
 	if int(weapons.get(weapon, 0)) <= 0:
 		weapons.erase(weapon)
 		weapon = "fists"
 		Game.notify.emit("Oot o' ammo! Fists it is.", 1.5)
-		punch()
 		return
 	if _cool > 0.0:
 		return
-	_cool = 0.35
+	_cool = float(COOL.get(weapon, 0.35))
 	weapons[weapon] = int(weapons[weapon]) - 1
-	# Aim assist: the nearest hostile-ish person in front.
+	# Aim assist: the nearest hostile-ish person (or the polis) in front.
 	var fwd := Vector2.from_angle(facing)
+	var mv := input_dir()
+	if mv.length() > 0.3:
+		fwd = mv.normalized()
 	var best: Node2D = null
-	var bd := 22.0
+	var bd := 24.0
 	for n in get_tree().get_nodes_in_group("people"):
 		var p := n as Person
 		if p == self or p.down:
 			continue
 		var to := p.global_position - global_position
 		var d := to.length()
-		var hostile: bool = p is NPC and ((p as NPC).hostile_to_player or (p as NPC).state == "fight")
-		if d < bd and to.normalized().dot(fwd) > (0.5 if hostile else 0.9):
+		var hostile: bool = p is NPC and ((p as NPC).hostile_to_player or (p as NPC).state in ["fight", "arrest"])
+		if d < bd and to.normalized().dot(fwd) > (0.45 if hostile else 0.88):
 			bd = d
 			best = p
 	var aim := fwd if best == null else (best.global_position - global_position).normalized()
 	facing = aim.angle()
-	Game.main.shoot(self, aim, 25.0)
+	match weapon:
+		"shotgun":
+			for k in 5:
+				Game.main.shoot(self, aim.rotated((k - 2) * 0.07), 22.0, 18.0)
+		"smg":
+			Game.main.shoot(self, aim.rotated(randf_range(-0.05, 0.05)), 16.0)
+		"rocket":
+			Game.main.rocket(self, aim)
+		"flamer":
+			Game.main.flame(self, aim)
+		_:
+			Game.main.shoot(self, aim, 25.0)
 
 
 func try_enter() -> void:
@@ -108,7 +130,7 @@ func try_enter() -> void:
 	var bd := 3.4
 	for c in get_tree().get_nodes_in_group("cars"):
 		var cc := c as Car
-		if cc.wrecked:
+		if cc.wrecked or cc.exploded:
 			continue
 		var d := cc.global_position.distance_to(global_position)
 		if d < bd:
@@ -134,11 +156,11 @@ func enter_car(c: Car) -> void:
 	Game.main.sfx("door")
 
 
-func exit_car() -> void:
+func exit_car(force := false) -> void:
 	if car == null:
 		return
 	var c := car
-	if absf(c.speed) > 6.0 and not c.in_water:
+	if absf(c.speed) > 6.0 and not c.in_water and not force and c.burning <= 0.0:
 		Game.notify.emit("Slow doon first!", 1.0)
 		return
 	car = null

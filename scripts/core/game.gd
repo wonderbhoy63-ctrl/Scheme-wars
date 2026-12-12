@@ -11,7 +11,7 @@ signal player_busted
 signal mission_passed(id: String)
 signal mission_failed(id: String)
 
-const BUILD := 25               # bump with every APK (export_presets.cfg version/code)
+const BUILD := 27               # bump with every APK (export_presets.cfg version/code)
 const SAVE_PATH := "user://save2d.json"
 const SETTINGS_PATH := "user://settings2d.json"
 
@@ -30,12 +30,20 @@ var minutes_per_second := 1.0   # one game minute per real second
 var wanted_level := 0
 var heat := 0.0
 var rng := RandomNumberGenerator.new()
+# Arcade side: the multiplier goes up with jobs done, lives go doon when ye're wasted.
+var multiplier := 1
+var lives := 3
+var frenzy_t := 0.0             # >0 while a RAMMY! is on
+var frenzy_count := 0
+var frenzy_goal := 0
 
 var settings := {
 	"profanity": true,          # false: bleeped swearing, Sound / Roaster labels
 	"button_scale": 1.0,
 	"left_handed": false,
 	"music": true,
+	"blood": true,              # false: nae blood splats
+	"drive_stick": true,        # touch: the stick points where the motor goes
 }
 
 
@@ -76,6 +84,20 @@ func night() -> float:
 func add_cash(n: int) -> void:
 	cash = maxi(0, cash + n)
 	cash_changed.emit(cash)
+
+
+## Cash for mayhem, times the multiplier, with a wee "+£" floating up at `at`.
+func award(amount: int, at: Vector2, why := "") -> void:
+	var n := amount * multiplier
+	add_cash(n)
+	if hud:
+		hud.popup(at, ("+£%d" % n) + ((" " + why) if why != "" else ""), Color(1, 0.9, 0.3))
+
+
+func bump_multiplier() -> void:
+	if multiplier < 5:
+		multiplier += 1
+		notify.emit("MULTIPLIER x%d" % multiplier, 2.0)
 
 
 func add_behaviour(n: float) -> void:
@@ -127,7 +149,7 @@ func _update_level() -> void:
 
 # --- Saving ----------------------------------------------------------------------
 func save_game() -> void:
-	var d := {"cash": cash, "flags": flags, "behaviour": behaviour, "day": day, "time": time_of_day}
+	var d := {"cash": cash, "flags": flags, "behaviour": behaviour, "day": day, "time": time_of_day, "mult": multiplier, "lives": lives}
 	if player:
 		d["weapons"] = player.weapons
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -148,6 +170,8 @@ func load_game() -> void:
 	behaviour = float(d.get("behaviour", 0.0))
 	day = int(d.get("day", 0))
 	time_of_day = float(d.get("time", 18.0))
+	multiplier = int(d.get("mult", 1))
+	lives = maxi(1, int(d.get("lives", 3)))
 	if player and d.has("weapons"):
 		player.weapons = d.weapons
 	cash_changed.emit(cash)
@@ -256,7 +280,7 @@ func trace(what: String, tick := false) -> void:
 
 
 func device_info() -> String:
-	return "Scheme Wars 2D v2.0 (build %d) | %s | %s %s | %s" % [BUILD, OS.get_model_name(), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
+	return "Scheme Wars 2D v2.1 (build %d) | %s | %s %s | %s" % [BUILD, OS.get_model_name(), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
 
 
 func _record_tick(dt: float) -> void:
