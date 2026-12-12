@@ -386,6 +386,7 @@ func _chase(st: Dictionary) -> void:
 	var last_pos := v.global_position
 	var obj: String = st.get("obj", "Chase them")
 	var start_hp: float = v.health
+	var close := 0.0
 	while not _failed:
 		if not is_instance_valid(v) or v.player_inside:
 			break
@@ -409,13 +410,18 @@ func _chase(st: Dictionary) -> void:
 			stopped = 0.0
 		last_pos = v.global_position
 		# Caught: wrecked, got there with Mick on his tail, or boxed in an' gave up.
-		if v.health < start_hp * 0.35 or (there and d < 40.0) or (stopped > 12.0 and d < 15.0):
+		close = close + 0.25 if d < 12.0 else maxf(0.0, close - 0.5)
+		if v.health < start_hp * 0.35 or v.wrecked or (there and d < 40.0) or (stopped > 12.0 and d < 15.0) or close > 20.0:
 			break
 		await _wait(0.25)
 	marks.erase(mk)
 	if is_instance_valid(v) and not v.player_inside:
 		v.ai = "parked"
 		v.throttle = 0.0
+
+
+var _stuck_pos := {}
+var _stuck_t := {}
 
 
 func _escort(st: Dictionary) -> void:
@@ -442,9 +448,25 @@ func _escort(st: Dictionary) -> void:
 				npc.walk_to = p
 				npc.state = "walk"
 				continue
-			if npc.global_position.distance_to(pp) < 16.0 and not npc.down:
+			var dn := npc.global_position.distance_to(pp)
+			if (dn < 16.0 or npc.state == "follow") and not npc.down:
 				npc.follow = Game.player
 				npc.state = "follow"
+				# Fell way behind, or stuck on a wall or a motor: catch up.
+				# "Stuck" = no' getting any closer to Mick for 3 seconds.
+				var best_d: float = _stuck_pos.get(a, dn)
+				var st_t: float = _stuck_t.get(a, 0.0)
+				if dn < best_d - 0.5 or dn < 6.0:
+					best_d = dn
+					st_t = 0.0
+				else:
+					st_t += 0.25
+				_stuck_pos[a] = best_d
+				_stuck_t[a] = st_t
+				if dn > 32.0 or st_t > 3.0:
+					_stuck_t[a] = 0.0
+					_stuck_pos.erase(a)
+					npc.global_position = Game.map.find_open_spot(pp - (pp - npc.global_position).normalized() * 3.0, 0.4, 12.0)
 		if total > 0 and safe >= total:
 			break
 		if total == 0:
