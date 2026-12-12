@@ -1,0 +1,167 @@
+class_name Mick
+extends Person
+## Mick Reid: bearded, Dalmuir, Clovers daft. Moves with the stick, punches,
+## shoots, nicks motors.
+
+var car: Car = null
+var weapons := {"fists": 1}     # weapon -> ammo (fists: 1)
+var armour := 0.0
+var _regen := 0.0
+
+
+func _ready() -> void:
+	super._ready()
+	display_name = "MICK"
+	max_health = 100.0
+	health = 100.0
+	look = {
+		"jacket": Color(0.12, 0.42, 0.22), "trousers": Color(0.14, 0.15, 0.2),
+		"skin": Color(0.95, 0.78, 0.66), "hair": Color(0.3, 0.19, 0.11), "beard": true,
+		"hair_style": "short", "build": 1.05,
+	}
+	z_index = 9     # always on top of trees and cranes so ye can see him
+
+
+func input_dir() -> Vector2:
+	return Input.get_vector("left", "right", "up", "down")
+
+
+func _physics_process(dt: float) -> void:
+	if car:
+		global_position = car.global_position
+		if Input.is_action_just_pressed("enter"):
+			exit_car()
+		return
+	if dead:
+		return
+	var dir := input_dir()
+	var running := Input.is_action_pressed("run") or dir.length() > 0.95
+	move_toward_dir(dir, 5.6 if running else 2.6, dt)
+	if Input.is_action_just_pressed("punch"):
+		if weapon in ["pistol", "smg", "shotgun"]:
+			shoot()
+		else:
+			punch()
+	if Input.is_action_just_pressed("shoot"):
+		shoot()
+	if Input.is_action_just_pressed("weapon"):
+		next_weapon()
+	if Input.is_action_just_pressed("enter"):
+		try_enter()
+	_regen += dt
+	if _regen > 1.0:
+		_regen = 0.0
+		if health < max_health * 0.6 and not down:
+			health += 1.0
+
+
+func next_weapon() -> void:
+	var list: Array = weapons.keys()
+	var i := list.find(weapon)
+	weapon = list[(i + 1) % list.size()]
+	Game.notify.emit(weapon.capitalize(), 1.0)
+
+
+func give_weapon(w: String, ammo: int) -> void:
+	weapons[w] = int(weapons.get(w, 0)) + ammo
+	weapon = w
+
+
+func shoot() -> void:
+	if not weapon in ["pistol", "smg", "shotgun"]:
+		if weapons.has("pistol") and int(weapons.pistol) > 0:
+			weapon = "pistol"
+		else:
+			punch()
+			return
+	if int(weapons.get(weapon, 0)) <= 0 or _cool > 0.0:
+		return
+	_cool = 0.35
+	weapons[weapon] = int(weapons[weapon]) - 1
+	# Aim assist: the nearest hostile-ish person in front.
+	var fwd := Vector2.from_angle(facing)
+	var best: Node2D = null
+	var bd := 22.0
+	for n in get_tree().get_nodes_in_group("people"):
+		var p := n as Person
+		if p == self or p.down:
+			continue
+		var to := p.global_position - global_position
+		var d := to.length()
+		var hostile: bool = p is NPC and ((p as NPC).hostile_to_player or (p as NPC).state == "fight")
+		if d < bd and to.normalized().dot(fwd) > (0.5 if hostile else 0.9):
+			bd = d
+			best = p
+	var aim := fwd if best == null else (best.global_position - global_position).normalized()
+	facing = aim.angle()
+	Game.main.shoot(self, aim, 25.0)
+
+
+func try_enter() -> void:
+	var best: Car = null
+	var bd := 3.4
+	for c in get_tree().get_nodes_in_group("cars"):
+		var cc := c as Car
+		if cc.wrecked:
+			continue
+		var d := cc.global_position.distance_to(global_position)
+		if d < bd:
+			bd = d
+			best = cc
+	if best:
+		enter_car(best)
+
+
+func enter_car(c: Car) -> void:
+	if c.ai != "" and c.ai != "parked":
+		# Carjacking: the driver's flung oot.
+		var who := c.eject_driver()
+		if c.kind == "police":
+			Game.add_heat(3.0)
+		elif who:
+			Game.main.witness_crime(c.global_position, 1.0)
+	car = c
+	c.take_player()
+	visible = false
+	collision_layer = 0
+	collision_mask = 0
+	Game.main.sfx("door")
+
+
+func exit_car() -> void:
+	if car == null:
+		return
+	var c := car
+	if absf(c.speed) > 6.0 and not c.in_water:
+		Game.notify.emit("Slow doon first!", 1.0)
+		return
+	car = null
+	c.release_player()
+	var side := Vector2.from_angle(c.rotation + PI * 0.5) * 1.8
+	global_position = Game.map.find_open_spot(c.global_position - side, 0.4, 8.0)
+	visible = true
+	collision_layer = 4
+	collision_mask = 1 | 2
+	Game.main.sfx("door")
+
+
+func take_hit(dmg: float, from: Node) -> void:
+	if car or dead:
+		return
+	if armour > 0.0:
+		var a := minf(armour, dmg * 0.7)
+		armour -= a
+		dmg -= a
+	health -= dmg
+	_flash = 0.15
+	if from is Node2D:
+		velocity += ((global_position - (from as Node2D).global_position).normalized()) * 4.0
+	if health <= 0.0:
+		die()
+		Game.player_died.emit()
+
+
+func hit_by_car(c: Node) -> void:
+	take_hit(35.0, c)
+	if not dead:
+		knock_down(1.5)

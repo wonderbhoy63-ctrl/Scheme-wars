@@ -1,0 +1,513 @@
+class_name HUD
+extends CanvasLayer
+## Everything on the glass: money, clock, wanted stars, the Guid/Cunt scale,
+## objective, subtitles, big notices, the touch controls (stick + buttons that
+## change on foot / in a motor), the MAP screen, pause menu and fault report.
+## All drawn in code, multi-touch handled here.
+
+signal line_done
+signal asked(i: int)
+
+var font: Font
+var screen := Vector2(1280, 720)
+var _speaker := ""
+var _line := ""
+var _line_t := 0.0
+var _notice := ""
+var _notice_t := 0.0
+var _objective := ""
+var _toast := ""
+var _toast_t := 0.0
+var _loading := false
+var _fade := 0.0
+var _fade_target := 0.0
+var _map_open := false
+var _paused := false
+var _markers: Array = []
+var _mission_marks: Array = []   # [pos, color, label] from the running mission
+var _question := ""
+var _options: Array = []
+# Touch
+var _stick_id := -1
+var _stick_origin := Vector2.ZERO
+var _stick_vec := Vector2.ZERO
+var _held := {}                  # touch index -> action
+var _buttons: Array = []         # [action, centre, radius, label, hold]
+var _map_tex: Texture2D
+var _ui: Control
+
+
+func _ready() -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	font = ThemeDB.fallback_font
+	_ui = Control.new()
+	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.draw.connect(_on_draw)
+	add_child(_ui)
+	if ResourceLoader.exists("res://data/map/minimap.png"):
+		_map_tex = load("res://data/map/minimap.png")
+	Game.objective_changed.connect(func(t: String) -> void: _objective = Game.clean(t))
+	Game.notify.connect(func(t: String, s: float) -> void: toast(t, s))
+
+
+func _process(dt: float) -> void:
+	screen = _ui.get_viewport_rect().size
+	_line_t -= dt
+	if _line_t <= 0.0 and _line != "":
+		_line = ""
+		line_done.emit()
+	_notice_t -= dt
+	_toast_t -= dt
+	_fade = move_toward(_fade, _fade_target, dt * 2.0)
+	_layout_buttons()
+	_apply_stick()
+	_ui.queue_redraw()
+
+
+# --- API used by the game ----------------------------------------------------------
+func say(speaker: String, text: String, secs: float) -> void:
+	_speaker = speaker
+	_line = Game.clean(text)
+	_line_t = secs
+
+
+## Say a line and wait for it (a tap or SKIP moves on early).
+func say_wait(speaker: String, text: String, secs := -1.0) -> void:
+	if secs < 0.0:
+		secs = clampf(1.6 + text.length() * 0.055, 2.2, 6.0)
+	say(speaker, text, secs)
+	await line_done
+
+
+func notify(text: String, secs := 3.0) -> void:
+	_notice = Game.clean(text)
+	_notice_t = secs
+
+
+func toast(text: String, secs := 2.0) -> void:
+	_toast = Game.clean(text)
+	_toast_t = secs
+
+
+func fade(to: float) -> void:
+	_fade_target = to
+
+
+func show_loading(on: bool) -> void:
+	_loading = on
+
+
+func set_markers(list: Array) -> void:
+	_markers = list
+
+
+func set_mission_marks(list: Array) -> void:
+	_mission_marks = list
+
+
+func ask(question: String, options: Array) -> int:
+	_question = question
+	_options = options
+	var i: int = await asked
+	_question = ""
+	_options = []
+	return i
+
+
+# --- Touch controls -----------------------------------------------------------------
+func _layout_buttons() -> void:
+	_buttons.clear()
+	if _loading or _map_open or _paused or _question != "":
+		return
+	var s: float = float(Game.settings.get("button_scale", 1.0)) * screen.y / 720.0
+	var r := 54.0 * s
+	var right := screen.x - 90.0 * s
+	var bottom := screen.y - 90.0 * s
+	var lh: bool = Game.settings.get("left_handed", false)
+	var m: Mick = Game.player
+	if m and m.car:
+		_buttons.append(["gas", Vector2(right, bottom - 40.0 * s), r * 1.15, "GAS", true])
+		_buttons.append(["brake", Vector2(right - 135.0 * s, bottom + 10.0 * s), r, "BRAKE", true])
+		_buttons.append(["handbrake", Vector2(right - 40.0 * s, bottom - 175.0 * s), r * 0.8, "SKID", true])
+		_buttons.append(["enter", Vector2(right - 165.0 * s, bottom - 125.0 * s), r * 0.75, "OOT", false])
+		_buttons.append(["horn", Vector2(right - 250.0 * s, bottom + 20.0 * s), r * 0.6, "HORN", false])
+	else:
+		_buttons.append(["punch", Vector2(right, bottom - 30.0 * s), r * 1.1, "PUNCH", false])
+		_buttons.append(["enter", Vector2(right - 140.0 * s, bottom + 10.0 * s), r * 0.85, "MOTOR", false])
+		_buttons.append(["run", Vector2(right - 40.0 * s, bottom - 165.0 * s), r * 0.8, "RUN", true])
+		if m and (m.weapons.has("pistol") or m.weapons.has("smg") or m.weapons.has("shotgun")):
+			_buttons.append(["shoot", Vector2(right - 165.0 * s, bottom - 110.0 * s), r * 0.8, "SHOOT", false])
+	_buttons.append(["map", Vector2(screen.x - 50.0 * s, 150.0 * s), 34.0 * s, "MAP", false])
+	_buttons.append(["pause", Vector2(screen.x - 50.0 * s, 230.0 * s), 34.0 * s, "II", false])
+	if _line != "":
+		_buttons.append(["skip", Vector2(screen.x * 0.5, screen.y - 40.0 * s), 30.0 * s, "SKIP", false])
+	if lh:
+		for b in _buttons:
+			if b[0] != "map" and b[0] != "pause" and b[0] != "skip":
+				b[1].x = screen.x - b[1].x
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		var t := e as InputEventScreenTouch
+		if t.pressed:
+			_touch_down(t.index, t.position)
+		else:
+			_touch_up(t.index)
+	elif e is InputEventScreenDrag:
+		var d := e as InputEventScreenDrag
+		if d.index == _stick_id:
+			var v := (d.position - _stick_origin) / (70.0 * screen.y / 720.0)
+			_stick_vec = v.limit_length(1.0)
+
+
+func _touch_down(idx: int, p: Vector2) -> void:
+	if _fault_on:
+		_gui_fault_tap(p)
+		return
+	if _question != "":
+		for i in _options.size():
+			if _option_rect(i).has_point(p):
+				asked.emit(i)
+		return
+	if _map_open:
+		_map_open = false
+		get_tree().paused = false
+		return
+	if _paused:
+		_pause_tap(p)
+		return
+	for b in _buttons:
+		if p.distance_to(b[1]) < b[2] * 1.15:
+			var a: String = b[0]
+			if a == "map":
+				_map_open = true
+				get_tree().paused = true
+			elif a == "pause":
+				_paused = true
+				get_tree().paused = true
+			elif a == "skip":
+				_line_t = 0.0
+			else:
+				Input.action_press(a)
+				_held[idx] = a
+				if not b[4]:
+					get_tree().create_timer(0.12, true, false, true).timeout.connect(func() -> void: Input.action_release(a))
+			return
+	if _line != "" and p.y > screen.y * 0.55 and p.x > screen.x * 0.3 and p.x < screen.x * 0.7:
+		_line_t = 0.0
+		return
+	var lh: bool = Game.settings.get("left_handed", false)
+	var stick_side := p.x > screen.x * 0.5 if lh else p.x < screen.x * 0.5
+	if stick_side and _stick_id < 0:
+		_stick_id = idx
+		_stick_origin = p
+		_stick_vec = Vector2.ZERO
+
+
+func _touch_up(idx: int) -> void:
+	if idx == _stick_id:
+		_stick_id = -1
+		_stick_vec = Vector2.ZERO
+	if _held.has(idx):
+		Input.action_release(_held[idx])
+		_held.erase(idx)
+
+
+var _stick_was := false
+
+func _apply_stick() -> void:
+	var v := _stick_vec
+	var active := _stick_id >= 0
+	if not active and not _stick_was:
+		return
+	for pair in [["left", -v.x], ["right", v.x], ["up", -v.y], ["down", v.y]]:
+		var a: String = pair[0]
+		var st: float = pair[1]
+		if active and st > 0.15:
+			Input.action_press(a, clampf(st, 0.0, 1.0))
+		else:
+			Input.action_release(a)
+	_stick_was = active
+
+
+# --- Pause menu -----------------------------------------------------------------
+const PAUSE_ITEMS := ["Resume", "Swearing: %s", "Buttons: %s", "Left-handed: %s", "Fault log", "Quit"]
+
+func _pause_rect(i: int) -> Rect2:
+	var w := 460.0
+	return Rect2(screen.x * 0.5 - w * 0.5, 150.0 + i * 70.0, w, 58.0)
+
+
+func _pause_label(i: int) -> String:
+	var s: String = PAUSE_ITEMS[i]
+	match i:
+		1:
+			return s % ("ON" if Game.settings.profanity else "BLEEPED")
+		2:
+			return s % ("Big" if float(Game.settings.button_scale) > 1.05 else "Normal")
+		3:
+			return s % ("ON" if Game.settings.left_handed else "OFF")
+	return s
+
+
+func _pause_tap(p: Vector2) -> void:
+	if _showing_faults:
+		_showing_faults = false
+		return
+	for i in PAUSE_ITEMS.size():
+		if _pause_rect(i).has_point(p):
+			match i:
+				0:
+					_paused = false
+					get_tree().paused = false
+				1:
+					Game.settings.profanity = not Game.settings.profanity
+				2:
+					Game.settings.button_scale = 1.0 if float(Game.settings.button_scale) > 1.05 else 1.25
+				3:
+					Game.settings.left_handed = not Game.settings.left_handed
+				4:
+					_showing_faults = true
+				5:
+					get_tree().quit()
+			Game.save_settings()
+
+
+var _showing_faults := false
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("pause"):
+		_paused = not _paused
+		get_tree().paused = _paused
+	elif e.is_action_pressed("skip") and _line != "":
+		_line_t = 0.0
+
+
+# --- Fault report (shown at start after a crash) -------------------------------------
+func fault_screen() -> void:
+	_fault_on = true
+	Game.crumb("running")
+	Game.trace("showed the fault report")
+	while _fault_on:
+		await get_tree().process_frame
+
+
+var _fault_on := false
+
+
+func _gui_fault_tap(p: Vector2) -> void:
+	if Rect2(40, screen.y - 100, 520, 70).has_point(p):
+		_fault_on = false
+		Game.boot_report = ""
+		Game.play_crash = ""
+
+
+func _option_rect(i: int) -> Rect2:
+	return Rect2(screen.x * 0.5 - 330, screen.y * 0.45 + i * 80.0, 660, 64)
+
+
+# --- Drawing ------------------------------------------------------------------------
+func _text(p: Vector2, t: String, size: int, col := Color.WHITE, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, outline := true) -> void:
+	if outline:
+		_ui.draw_string_outline(font, p, t, align, width, size, 6, Color(0, 0, 0, 0.85))
+	_ui.draw_string(font, p, t, align, width, size, col)
+
+
+func _on_draw() -> void:
+	var w := screen.x
+	var h := screen.y
+	if _fault_on:
+		_draw_fault()
+		return
+	if _loading:
+		_ui.draw_rect(Rect2(Vector2.ZERO, screen), Color(0.05, 0.05, 0.07))
+		_text(Vector2(0, h * 0.42), "SCHEME WARS", 64, Color(0.2, 0.9, 0.4), HORIZONTAL_ALIGNMENT_CENTER, w)
+		_text(Vector2(0, h * 0.52), "Loadin' Glesga...", 28, Color(0.85, 0.85, 0.85), HORIZONTAL_ALIGNMENT_CENTER, w)
+		return
+	var m: Mick = Game.player
+	# Top left: money, clock, district.
+	_text(Vector2(24, 48), "£%d" % Game.cash, 38, Color(0.4, 1.0, 0.45))
+	_text(Vector2(24, 86), Game.clock_text(), 26)
+	if Game.map and m:
+		_text(Vector2(24, 116), Game.map.district_at(m.global_position), 22, Color(0.9, 0.9, 0.7))
+	# Health / armour.
+	if m:
+		_ui.draw_rect(Rect2(24, 128, 200, 12), Color(0, 0, 0, 0.6))
+		_ui.draw_rect(Rect2(24, 128, 200 * clampf(m.health / m.max_health, 0, 1), 12), Color(0.85, 0.2, 0.2))
+		if m.armour > 0.0:
+			_ui.draw_rect(Rect2(24, 144, 200 * clampf(m.armour / 100.0, 0, 1), 8), Color(0.3, 0.6, 1.0))
+		var wtxt: String = m.weapon.capitalize()
+		if m.weapon in ["pistol", "smg", "shotgun"]:
+			wtxt += "  %d" % int(m.weapons.get(m.weapon, 0))
+		_text(Vector2(24, 178), wtxt, 22, Color(1, 0.9, 0.6))
+	# Wanted stars.
+	for i in 5:
+		var c := Vector2(w - 330 + i * 46, 46)
+		var on := i < Game.wanted_level
+		_star(c, 18.0, Color(1, 0.85, 0.2) if on else Color(0.2, 0.2, 0.2, 0.7))
+	# Behaviour scale.
+	var labels := Game.scale_labels()
+	var bx := w - 330.0
+	_ui.draw_rect(Rect2(bx, 78, 220, 10), Color(0, 0, 0, 0.6))
+	for k in 22:
+		var cc := Color(0.95, 0.8, 0.15).lerp(Color(0.85, 0.1, 0.1), k / 21.0)
+		_ui.draw_rect(Rect2(bx + k * 10, 78, 10, 10), cc)
+	var mk := bx + 110.0 - Game.behaviour * 1.1
+	_ui.draw_rect(Rect2(mk - 3, 72, 6, 22), Color.WHITE)
+	_text(Vector2(bx, 112), labels[0], 16, Color(0.95, 0.85, 0.3))
+	_text(Vector2(bx + 120, 112), labels[1], 16, Color(1, 0.35, 0.35), HORIZONTAL_ALIGNMENT_RIGHT, 100)
+	# Objective.
+	if _objective != "":
+		_text(Vector2(w * 0.2, 60), _objective, 24, Color(1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, w * 0.42)
+	# Pointer to mission targets off screen.
+	_draw_arrows()
+	# Subtitles.
+	if _line != "":
+		var bw := minf(w * 0.7, 900.0)
+		var r := Rect2(w * 0.5 - bw * 0.5, h - 210, bw, 120)
+		_ui.draw_rect(r, Color(0, 0, 0, 0.7))
+		if _speaker != "":
+			_text(r.position + Vector2(20, 34), _speaker, 22, Color(1.0, 0.8, 0.3), HORIZONTAL_ALIGNMENT_LEFT, -1, false)
+		_ui.draw_multiline_string(font, r.position + Vector2(20, 66), _line, HORIZONTAL_ALIGNMENT_LEFT, bw - 40, 24, 3, Color.WHITE)
+	# Big notice.
+	if _notice_t > 0.0:
+		var lines := _notice.split("\n")
+		var y := h * 0.32
+		for i in lines.size():
+			_text(Vector2(0, y + i * 56), lines[i], 48 if i == 0 else 34, Color(1, 0.85, 0.3) if i == 0 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, w)
+	if _toast_t > 0.0:
+		_text(Vector2(0, h * 0.2), _toast, 26, Color(0.85, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, w)
+	# Buttons and stick.
+	for b in _buttons:
+		var pressed: bool = InputMap.has_action(b[0]) and Input.is_action_pressed(b[0])
+		_ui.draw_circle(b[1], b[2], Color(1, 1, 1, 0.28 if pressed else 0.13))
+		_ui.draw_arc(b[1], b[2], 0, TAU, 32, Color(1, 1, 1, 0.55), 3.0)
+		_text(b[1] + Vector2(-b[2], 8), b[3], int(maxf(16.0, b[2] * 0.36)), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, b[2] * 2.0)
+	if _stick_id >= 0:
+		var rr := 70.0 * h / 720.0
+		_ui.draw_circle(_stick_origin, rr, Color(1, 1, 1, 0.12))
+		_ui.draw_circle(_stick_origin + _stick_vec * rr, rr * 0.45, Color(1, 1, 1, 0.35))
+	elif not _paused and not _map_open:
+		_text(Vector2(30, h - 40), "Drag here tae move", 18, Color(1, 1, 1, 0.35))
+	if _fade > 0.0:
+		_ui.draw_rect(Rect2(Vector2.ZERO, screen), Color(0, 0, 0, _fade))
+	if _question != "":
+		_ui.draw_rect(Rect2(Vector2.ZERO, screen), Color(0, 0, 0, 0.6))
+		_text(Vector2(0, h * 0.35), _question, 30, Color(1, 0.9, 0.5), HORIZONTAL_ALIGNMENT_CENTER, w)
+		for i in _options.size():
+			var orc := _option_rect(i)
+			_ui.draw_rect(orc, Color(0.15, 0.15, 0.2, 0.95))
+			_text(orc.position + Vector2(0, 42), _options[i], 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, orc.size.x)
+	if _map_open:
+		_draw_map()
+	if _paused:
+		_draw_pause()
+
+
+func _star(c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 10:
+		var a := -PI * 0.5 + i * PI / 5.0
+		pts.append(c + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * 0.45))
+	_ui.draw_colored_polygon(pts, col)
+
+
+func _draw_arrows() -> void:
+	var cam := _ui.get_viewport().get_camera_2d()
+	if cam == null or Game.player == null:
+		return
+	var marks: Array = []
+	for mm in _mission_marks:
+		marks.append([mm[0], mm[1]])
+	if _mission_marks.is_empty() and Game.mission == null:
+		var best := []
+		var bd := INF
+		for mk in _markers:
+			var d: float = (mk[1] as Vector2).distance_to(Game.player.global_position)
+			if d < bd:
+				bd = d
+				best = [mk[1], Color(0.2, 1.0, 0.4)]
+		if not best.is_empty():
+			marks.append(best)
+	var centre := screen * 0.5
+	for mk in marks:
+		var wp: Vector2 = mk[0]
+		var sp: Vector2 = (wp - cam.get_screen_center_position()) * cam.zoom + centre
+		if Rect2(Vector2(60, 60), screen - Vector2(120, 120)).has_point(sp):
+			continue
+		var dir := (sp - centre).normalized()
+		var edge := centre + dir * minf(screen.x * 0.42, screen.y * 0.4) / maxf(absf(dir.x) * 0.6, absf(dir.y)) * 0.6
+		edge = edge.clamp(Vector2(50, 50), screen - Vector2(50, 50))
+		var tip := edge + dir * 22.0
+		var side := dir.orthogonal() * 14.0
+		_ui.draw_colored_polygon(PackedVector2Array([tip, edge - dir * 6.0 + side, edge - dir * 6.0 - side]), mk[1])
+		var dist := int(wp.distance_to(Game.player.global_position))
+		_text(edge - dir * 30.0 + Vector2(-40, 6), "%d m" % dist, 18, mk[1], HORIZONTAL_ALIGNMENT_CENTER, 80)
+
+
+func _draw_map() -> void:
+	_ui.draw_rect(Rect2(Vector2.ZERO, screen), Color(0.04, 0.05, 0.07, 0.96))
+	if _map_tex == null or Game.map == null:
+		return
+	var b: Array = Game.map.index.bounds
+	var wr := Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
+	var fit := minf((screen.x - 80) / wr.size.x, (screen.y - 120) / wr.size.y)
+	var size := wr.size * fit
+	var org := Vector2((screen.x - size.x) * 0.5, 70)
+	_ui.draw_texture_rect(_map_tex, Rect2(org, size), false)
+	var to_screen := func(p: Vector2) -> Vector2: return org + (p - wr.position) * fit
+	for mk in _markers:
+		var sp: Vector2 = to_screen.call(mk[1])
+		_ui.draw_circle(sp, 9, Color(0.1, 0.9, 0.3))
+		_text(sp + Vector2(-10, 6), "M", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 20, false)
+	for mm in _mission_marks:
+		_ui.draw_circle(to_screen.call(mm[0]), 8, mm[1])
+	if Game.main:
+		_ui.draw_circle(to_screen.call(Game.main.home_pos), 8, Color(1, 0.8, 0.2))
+	if Game.player:
+		var pp: Vector2 = to_screen.call(Game.player.global_position)
+		_ui.draw_circle(pp, 10, Color.WHITE)
+		_ui.draw_circle(pp, 6, Color(0.9, 0.1, 0.1))
+	_text(Vector2(0, 46), "GLESGA  (tap tae close)   Green M: missions   Yellow: hame", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, screen.x)
+
+
+func _draw_pause() -> void:
+	_ui.draw_rect(Rect2(Vector2.ZERO, screen), Color(0, 0, 0, 0.75))
+	if _showing_faults:
+		var txt := Game.crash_trail if Game.crash_trail != "" else "No crashes recorded. Brilliant."
+		_text(Vector2(40, 60), "FAULT LOG (tap tae close)", 26, Color(1, 0.6, 0.5))
+		_ui.draw_multiline_string(font, Vector2(40, 100), txt, HORIZONTAL_ALIGNMENT_LEFT, screen.x - 80, 16, 34, Color(1, 0.92, 0.8))
+		return
+	_text(Vector2(0, 110), "PAUSED", 44, Color(1, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER, screen.x)
+	for i in PAUSE_ITEMS.size():
+		var r := _pause_rect(i)
+		_ui.draw_rect(r, Color(0.15, 0.15, 0.2, 0.95))
+		_text(r.position + Vector2(0, 39), _pause_label(i), 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+
+
+func _draw_fault() -> void:
+	_ui.draw_rect(Rect2(Vector2.ZERO, screen), Color(0.25, 0.03, 0.04))
+	var where := Game.boot_report if Game.boot_report != "" else Game.play_crash
+	_text(Vector2(40, 50), "SCHEME WARS - FAULT REPORT  (screenshot this and send it to Claude)", 26, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, -1, false)
+	_text(Vector2(40, 90), ("CRASHED WHILE STARTING: " if Game.boot_report != "" else "CRASHED WHILE PLAYING: ") + where, 26, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, screen.x - 80, false)
+	var lines := Array(Game.crash_trail.split("\n"))
+	var info: String = lines[0] if lines.size() > 1 else Game.device_info()
+	var steps: Array = lines.slice(1)
+	var body := "Phone: " + info + "\nLast things it did (newest at the bottom):\n" + "\n".join(steps.slice(maxi(0, steps.size() - 16)))
+	_ui.draw_multiline_string(font, Vector2(40, 130), body, HORIZONTAL_ALIGNMENT_LEFT, screen.x - 80, 17, 20, Color(1, 0.92, 0.8))
+	var br := Rect2(40, screen.y - 100, 520, 70)
+	_ui.draw_rect(br, Color(0.12, 0.08, 0.08))
+	_text(br.position + Vector2(0, 46), "GOT MY SCREENSHOT - CARRY ON", 28, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, false)
+
+
+
+
+func _notification(what: int) -> void:
+	# Phone back button opens the pause menu instead of quitting.
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _loading:
+		_paused = true
+		get_tree().paused = true
