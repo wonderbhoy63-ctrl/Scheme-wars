@@ -345,7 +345,7 @@ func _boot_screen() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.clip_text = true
 	var lines: Array = Array(Game.crash_trail.split("\n"))
-	var info: String = lines[0] if not lines.is_empty() else Game.device_info()
+	var info: String = lines[0] if lines.size() > 1 else Game.device_info() + "  (step list starts from v0.21)"
 	var steps: Array = lines.slice(1)
 	body.text = "Phone: %s\nLast things it did before it died (newest at the bottom):\n%s" % [info, "\n".join(steps.slice(maxi(0, steps.size() - 15)))]
 	if Game.boot_log != "":

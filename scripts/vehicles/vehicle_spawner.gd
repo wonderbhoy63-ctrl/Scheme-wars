@@ -172,7 +172,7 @@ var _ghost_sig := ""
 
 
 func _update_ghosts(pp: Vector3) -> void:
-	if Game.safe_mode:
+	if Game.safe_mode or not VehicleModel.can_merge():
 		for t in _ghost_mm:
 			(_ghost_mm[t] as MultiMeshInstance3D).multimesh.instance_count = 0
 		return

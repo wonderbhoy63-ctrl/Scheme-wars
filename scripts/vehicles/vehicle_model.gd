@@ -196,6 +196,13 @@ static func _profile(parent: Node3D, prof: PackedVector2Array, hw: float, tuck: 
 	return mi
 
 
+## Joining a car's pieces into one mesh crashed the user's Samsung phone
+## every time (v0.13 to v0.21), so on Android each piece stays its own mesh,
+## as in v0.12, which ran fine. Desktop builds still merge.
+static func can_merge() -> bool:
+	return not OS.has_feature("android") or bool(Game.settings.get("merge_cars", false))
+
+
 ## Builds an ArrayMesh and keeps a copy of its data on the CPU side.
 ## Reading mesh data back off the graphics chip (surface_get_arrays) crashed
 ## some phones (Samsung Exynos, both Vulkan and OpenGL), so merging only ever
@@ -520,11 +527,12 @@ static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color
 			wheels.append_array(_four_wheels(root, w, l, wr))
 	# One mesh per material instead of dozens of boxes (siren lamps stay
 	# separate because they flash).
-	if not Game.playing:
-		Game.step("joining up the %s's parts" % type_id)
-	merge_meshes(body, root.get_meta("siren", []))
-	for wd in wheels:
-		merge_meshes(wd["node"], [], VIS_RANGE * 0.6)
+	if can_merge():
+		if not Game.playing:
+			Game.step("joining up the %s's parts" % type_id)
+		merge_meshes(body, root.get_meta("siren", []))
+		for wd in wheels:
+			merge_meshes(wd["node"], [], VIS_RANGE * 0.6)
 	root.set_meta("body", body)
 	root.set_meta("wheels", wheels)
 	root.set_meta("brake_mat", tail)

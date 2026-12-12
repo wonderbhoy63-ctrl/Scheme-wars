@@ -341,7 +341,7 @@ var play_crash := ""
 
 
 ## Bumped with every APK; see export_presets.cfg version/code.
-const BUILD := 21
+const BUILD := 22
 
 
 func _boot_check() -> void:
