@@ -21,6 +21,7 @@ func _ready() -> void:
 
 
 func spawn(type_id: String, pos: Vector3, yaw: float, color = null) -> Vehicle:
+	Game.step("putting a %s on the road" % type_id)
 	var v := Vehicle.new()
 	v.setup(type_id, color)
 	add_child(v)

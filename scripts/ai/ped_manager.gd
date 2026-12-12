@@ -152,6 +152,7 @@ func _spawn(pp: Vector3) -> void:
 
 
 func spawn_ped(kind: String, p: Vector3, e := -1, s := 0.0, side := 1) -> NPC:
+	Game.step("adding a %s to the street" % kind)
 	var n := NPC.new()
 	n.setup_kind(kind, _rng)
 	_maybe_brolly(n, kind)

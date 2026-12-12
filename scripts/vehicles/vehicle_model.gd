@@ -81,6 +81,7 @@ static func _taper(parent: Node3D, bottom: Vector2, top: Vector2, height: float,
 
 
 static func build(_vehicle: Node, type_id: String, def: Dictionary, color: Color) -> Node3D:
+	Game.step("building a %s" % type_id)
 	if def.get("kind", "road") != "road":
 		return SpecialModels.build(type_id, def, color)
 	var root := Node3D.new()

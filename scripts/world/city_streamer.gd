@@ -344,10 +344,12 @@ func _build_job(job: Array) -> void:
 		var data: Dictionary = JSON.parse_string(f.get_as_text())
 		var rec := {"level": 0, "data": data, "base": [], "extras": [], "body": RID(), "shapes": [], "spots": [], "lamps": PackedVector3Array()}
 		tiles[key] = rec
+		Game.step("building map tile %d,%d" % [key.x, key.y])
 		_build_base(key, rec)
 		rec.level = 1
 	var r: Dictionary = tiles[key]
 	if level >= 2 and r.level < 2:
+		Game.step("adding street detail to tile %d,%d" % [key.x, key.y])
 		_build_extras(key, r)
 		r.level = 2
 		_refresh_registries()

@@ -79,7 +79,9 @@ var settings := {
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input_map()
+	_fresh_start_check()
 	load_settings()
+	_boot_check()
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	if not Input.get_connected_joypads().is_empty():
 		using_gamepad = true
@@ -132,6 +134,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_record_tick(delta)
 	if not get_tree().paused:
 		var t := time_of_day + delta * minutes_per_second / 60.0
 		if t >= 24.0:
@@ -317,3 +320,134 @@ func _setup_input_map() -> void:
 		jm.axis = pad_axes[action][0]
 		jm.axis_value = pad_axes[action][1]
 		InputMap.action_add_event(action, jm)
+
+
+
+# --- Crash recorder ------------------------------------------------------------
+## Every APK bumps this (see export_presets.cfg version/code).
+const BUILD := 24
+const BOOT_PATH := "user://boot.txt"
+const TRAIL_PATH := "user://trail.txt"
+const FAULTS_PATH := "user://faults.txt"
+var boot_report := ""      # where the last start died
+var play_crash := ""       # what was going on when it last died mid-game
+var crash_trail := ""      # the step list that run left behind
+var faults_history := ""
+var playing := false
+var fresh_note := ""
+var _trail: Array = []
+var _last_was_tick := false
+var _ctx_timer := 0.0
+var _frames_seen := 0
+
+
+## The first time this build runs it deletes the old save and settings
+## (written by newer, crashing versions), so it starts from a clean slate.
+func _fresh_start_check() -> void:
+	var marker := "user://build.txt"
+	var had := FileAccess.get_file_as_string(marker).strip_edges() if FileAccess.file_exists(marker) else ""
+	if had == str(BUILD):
+		return
+	# The player asked for the old save to be deleted.
+	var gone: Array = []
+	for fn in ["save.json", "settings.json", "override.cfg", "boot.txt", "trail.txt", "faults.txt",
+			"backup_save.json", "backup_settings.json"]:
+		var pth: String = "user://" + fn
+		if FileAccess.file_exists(pth):
+			DirAccess.remove_absolute(pth)
+			gone.append(fn)
+	if gone.has("save.json"):
+		fresh_note = "Fresh start: old save deleted."
+	var f := FileAccess.open(marker, FileAccess.WRITE)
+	if f:
+		f.store_string(str(BUILD))
+
+
+func _boot_check() -> void:
+	var prev := FileAccess.get_file_as_string(BOOT_PATH).strip_edges() if FileAccess.file_exists(BOOT_PATH) else ""
+	if FileAccess.file_exists(TRAIL_PATH):
+		crash_trail = FileAccess.get_file_as_string(TRAIL_PATH)
+	if FileAccess.file_exists(FAULTS_PATH):
+		faults_history = FileAccess.get_file_as_string(FAULTS_PATH)
+	if prev.begins_with("playing|"):
+		play_crash = prev.substr(8)
+		_save_fault("CRASHED WHILE PLAYING", play_crash)
+	elif prev != "" and prev != "running" and prev != "paused":
+		boot_report = prev
+		_save_fault("CRASHED WHILE STARTING", prev)
+	crumb("starting up")
+
+
+func crumb(stage: String) -> void:
+	var f := FileAccess.open(BOOT_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(stage)
+	trace(stage.replace("playing|", ""), stage.begins_with("playing|"))
+
+
+## During start-up a step is also the start-up stage; afterwards just noted.
+func step(what: String) -> void:
+	if playing:
+		trace(what)
+	else:
+		crumb(what)
+
+
+func trace(what: String, tick := false) -> void:
+	var line := "%6.1fs  %s" % [Time.get_ticks_msec() / 1000.0, what.substr(0, 140)]
+	if tick and _last_was_tick and not _trail.is_empty():
+		_trail[-1] = line
+	else:
+		_trail.append(line)
+		if _trail.size() > 30:
+			_trail.pop_front()
+	_last_was_tick = tick
+	var f := FileAccess.open(TRAIL_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(device_info() + "\n" + "\n".join(_trail))
+
+
+func device_info() -> String:
+	return "Scheme Wars 0.12.2 | %s | %s %s | %s %s | %s" % [
+		OS.get_model_name(), OS.get_name(), OS.get_version(),
+		RenderingServer.get_video_adapter_vendor(), RenderingServer.get_video_adapter_name(),
+		RenderingServer.get_video_adapter_api_version()]
+
+
+func _save_fault(kind: String, where: String) -> void:
+	var report := "=== %s: %s ===\n%s" % [kind, where, crash_trail]
+	var parts: Array = Array(faults_history.split("\n@@\n", false))
+	parts.push_front(report)
+	faults_history = "\n@@\n".join(parts.slice(0, 5))
+	var f := FileAccess.open(FAULTS_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(faults_history)
+
+
+func _record_tick(dt: float) -> void:
+	if _frames_seen < 900:
+		_frames_seen += 1
+		if _frames_seen % 30 == 0:
+			trace("drew frame %d (%d fps)" % [_frames_seen, Engine.get_frames_per_second()], true)
+	if not playing:
+		return
+	_ctx_timer -= dt
+	if _ctx_timer > 0.0:
+		return
+	_ctx_timer = 1.0
+	var bits: Array = []
+	if player and is_instance_valid(player):
+		var pp: Vector3 = player.global_position
+		bits.append("at %d,%d" % [int(pp.x), int(pp.z)])
+		bits.append("in a car" if player.get("vehicle") != null and is_instance_valid(player.vehicle) else "on foot")
+	bits.append("%d fps" % Engine.get_frames_per_second())
+	crumb("playing|" + ", ".join(bits))
+
+
+func _notification(what: int) -> void:
+	if not playing:
+		return
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		crumb("paused")
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_ctx_timer = 0.0

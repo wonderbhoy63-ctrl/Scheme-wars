@@ -10,6 +10,9 @@ var home_pos := Vector3.ZERO
 
 func _ready() -> void:
 	Game.main = self
+	if Game.boot_report != "" or Game.play_crash != "":
+		await _boot_screen()
+	Game.step("loading screen")
 	Game.wanted = WantedSystem.new()
 	add_child(Game.wanted)
 	add_child(BehaviourScale.new())
@@ -41,12 +44,14 @@ func _ready() -> void:
 	add_child(day_night)
 	Game.day_night = day_night
 
+	Game.step("building the city")
 	city = CityStreamer.new()
 	city.name = "City"
 	add_child(city)
 	city.build()
 	Game.city = city
 
+	Game.step("streets round the Titan")
 	# Start on the quay at Clydebank, next to the Titan crane.
 	var titan: Vector3 = city.landmark("titan_crane")
 	# A wide-open bit of quay, so the cutscene cameras have room.
@@ -57,6 +62,7 @@ func _ready() -> void:
 	spawner.city = city
 	add_child(spawner)
 
+	Game.step("making Mick")
 	var player := Player.new()
 	player.name = "Mick"
 	add_child(player)
@@ -65,17 +71,20 @@ func _ready() -> void:
 	var face_yaw := atan2(-to_crane.x, -to_crane.z)
 	player.model.rotation.y = face_yaw
 
+	Game.step("parking Mick's car")
 	# Mick's own car, a tired old hatchback, parked up beside him.
 	var car_pos: Vector3 = city.find_open_spot(spawn_pos + Vector3(5, 0, 3), 2.6, 60.0)
 	var car := spawner.spawn("hatchback", car_pos + Vector3(0, 0.3, 0), face_yaw + PI * 0.5, Color(0.42, 0.5, 0.36))
 	car.is_player_owned = true
 
+	Game.step("camera")
 	var rig := CameraRig.new()
 	rig.name = "CameraRig"
 	add_child(rig)
 	rig.global_position = player.global_position + Vector3(0, 1.6, 0)
 	rig.snap_behind(face_yaw)
 
+	Game.step("controls and phone")
 	var touch_layer := CanvasLayer.new()
 	touch_layer.layer = 4
 	add_child(touch_layer)
@@ -84,30 +93,40 @@ func _ready() -> void:
 	phone_layer.layer = 6
 	add_child(phone_layer)
 	phone_layer.add_child(Phone.new())
+	Game.step("finding Mick's close in Dalmuir")
 	home_pos = city.find_open_spot(city.landmark("dalmuir"), 1.0, 80.0)
 	hud.minimap.blips.append({"pos": home_pos, "color": Color(0.95, 0.8, 0.2), "label": "H"})
 	_build_home_door(home_pos)
+	Game.step("traffic")
 	RoadNet.load_net()
 	var traffic := TrafficManager.new()
 	traffic.name = "Traffic"
 	add_child(traffic)
+	Game.step("gulls and pigeons")
 	add_child(Gulls.new())
 	add_child(Pigeons.new())
+	Game.step("buskers and street life")
 	add_child(StreetLife.new())
+	Game.step("people")
 	var peds := PedManager.new()
 	peds.name = "Peds"
 	add_child(peds)
+	Game.step("polis")
 	var polis := PoliceManager.new()
 	polis.name = "Polis"
 	add_child(polis)
+	Game.step("pickups")
 	_place_pickups()
+	_boot_watch()
 
 	await get_tree().process_frame
 	# A saved game carries on from Mick's close in Dalmuir.
 	if SaveGame.has_save():
+		Game.step("loading the save")
 		SaveGame.load_game()
 		if Game.flags.get("chapter1_done", false):
 			Game.player.global_position = home_pos + Vector3(0, 0.3, 0)
+			Game.step("streets round Dalmuir")
 			city.load_around(home_pos)
 			await get_tree().process_frame
 			hud.hide_loading()
@@ -116,6 +135,7 @@ func _ready() -> void:
 			Events.objective_changed.emit("Free roam. Green M on the map: next story mission. Blue S: specials. HOME at yer close saves.")
 			offer_haste_ye_back()
 			return
+	Game.step("opening cutscene")
 	hud.hide_loading()
 	_opening_scene(hud)
 
@@ -270,3 +290,63 @@ func offer_haste_ye_back() -> void:
 		add_child(board)
 	board.running = null
 	board.refresh()
+
+
+
+## Crash recorder: once the game has run 20 seconds the start counts as good.
+func _boot_watch() -> void:
+	if Game.fresh_note != "":
+		Events.notify.emit(Game.fresh_note, 6.0)
+	await get_tree().create_timer(20.0).timeout
+	Game.crumb("running")
+	Game.playing = true
+
+
+## After a crash: a full-screen report that stays until it's been screenshotted.
+func _boot_screen() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	var bg := ColorRect.new()
+	bg.color = Color(0.25, 0.03, 0.04)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 40
+	box.offset_right = -40
+	box.offset_top = 24
+	box.offset_bottom = -24
+	box.add_theme_constant_override("separation", 10)
+	layer.add_child(box)
+	var head := Label.new()
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_theme_font_size_override("font_size", 26)
+	var where := Game.boot_report if Game.boot_report != "" else Game.play_crash
+	head.text = "SCHEME WARS - FAULT REPORT  (screenshot this and send it to Claude)\n%s: %s" % [
+		"CRASHED WHILE STARTING" if Game.boot_report != "" else "CRASHED WHILE PLAYING", where]
+	box.add_child(head)
+	var body := Label.new()
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 17)
+	body.add_theme_color_override("font_color", Color(1, 0.92, 0.8))
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.clip_text = true
+	var lines: Array = Array(Game.crash_trail.split("\n"))
+	var info: String = lines[0] if lines.size() > 1 else Game.device_info()
+	var steps: Array = lines.slice(1)
+	body.text = "Phone: %s\nLast things it did before it died (newest at the bottom):\n%s" % [info, "\n".join(steps.slice(maxi(0, steps.size() - 16)))]
+	box.add_child(body)
+	var go := Button.new()
+	go.text = "  GOT MY SCREENSHOT - CARRY ON  "
+	go.add_theme_font_size_override("font_size", 30)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(go)
+	var done := [false]
+	go.pressed.connect(func() -> void: done[0] = true)
+	Game.crumb("fault report screen")
+	while not done[0]:
+		await get_tree().process_frame
+	layer.queue_free()
+	Game.boot_report = ""
+	Game.play_crash = ""
