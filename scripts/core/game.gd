@@ -79,6 +79,7 @@ var settings := {
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_fresh_start_check()
 	_setup_input_map()
 	load_settings()
 	_boot_check()
@@ -341,7 +342,36 @@ var play_crash := ""
 
 
 ## Bumped with every APK; see export_presets.cfg version/code.
-const BUILD := 22
+const BUILD := 26
+
+
+## First run of this build: clear out everything older builds left behind,
+## including the graphics caches. A cache written by a build that crashed can
+## crash every later start, whatever version is installed (the likeliest reason
+## even the old v0.12 stopped working). The 2D game's save is left alone.
+func _fresh_start_check() -> void:
+	var marker := "user://build_%d.txt" % BUILD
+	if FileAccess.file_exists(marker):
+		return
+	for fn in ["save.json", "settings.json", "override.cfg", "boot.txt", "trail.txt", "faults.txt", "build.txt"]:
+		if FileAccess.file_exists("user://" + fn):
+			DirAccess.remove_absolute("user://" + fn)
+	for d in ["user://vulkan", "user://shader_cache", "user://logs"]:
+		_remove_dir(d)
+	var f := FileAccess.open(marker, FileAccess.WRITE)
+	if f:
+		f.store_string("fresh start done")
+
+
+func _remove_dir(path: String) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	for sub in dir.get_directories():
+		_remove_dir(path.path_join(sub))
+	for fn in dir.get_files():
+		DirAccess.remove_absolute(path.path_join(fn))
+	DirAccess.remove_absolute(path)
 
 
 func _boot_check() -> void:
