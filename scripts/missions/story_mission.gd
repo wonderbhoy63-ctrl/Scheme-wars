@@ -217,7 +217,7 @@ func _step(st: Dictionary) -> void:
 			Game.player.armour = 100.0
 		else:
 			Game.player.give_weapon(st.give[0], int(st.give[1]))
-			hud.toast("Got: " + str(st.give[0]).capitalize() + " (tap the weapon line tae swap)", 3.0)
+			hud.toast("Got: " + str(st.give[0]).capitalize() + " (SWAP button changes weapon)", 3.0)
 	elif st.has("pint"):
 		await _pint(int(st.pint), st.get("obj", ""))
 	elif st.has("ending"):
@@ -344,10 +344,17 @@ func _fight(ids: Array, obj: String, make_hostile := true) -> void:
 				(n as NPC).attack(Game.player)
 	var mk := [Vector2.ZERO, Color(0.95, 0.2, 0.2), "X"]
 	marks.append(mk)
+	var beaten := {}
 	while not _failed:
 		var left := 0
 		for a in ids:
 			var n = actors.get(a)
+			if beaten.has(a):
+				continue
+			if n is Person and is_instance_valid(n) and (n as Person).down:
+				beaten[a] = true
+				(n as Person).set("_down_t", 9999.0)   # stays on the deck till it's over
+				continue
 			if _alive(n):
 				left += 1
 				mk[0] = (n as Node2D).global_position
@@ -370,10 +377,13 @@ func _chase(st: Dictionary) -> void:
 	v.ai = "chase"
 	v.cruise = float(st.get("speed", 15.0))
 	v.plan_to(dest)
+	if v.route.size() > 1:
+		dest = v.route[v.route.size() - 1]   # where the roads actually end up
 	var mk := [v.global_position, Color(0.95, 0.2, 0.2), "!"]
 	marks.append(mk)
 	var lost := 0.0
 	var stopped := 0.0
+	var last_pos := v.global_position
 	var obj: String = st.get("obj", "Chase them")
 	var start_hp: float = v.health
 	while not _failed:
@@ -393,10 +403,11 @@ func _chase(st: Dictionary) -> void:
 			lost = 0.0
 		# Waits at the end for Mick if he's behind.
 		var there: bool = v.arrived or v.global_position.distance_to(dest) < 35.0
-		if absf(v.speed) < 1.0:
+		if v.global_position.distance_to(last_pos) < 0.4:
 			stopped += 0.25
 		else:
 			stopped = 0.0
+		last_pos = v.global_position
 		# Caught: wrecked, got there with Mick on his tail, or boxed in an' gave up.
 		if v.health < start_hp * 0.35 or (there and d < 40.0) or (stopped > 12.0 and d < 15.0):
 			break
@@ -557,6 +568,8 @@ func _cleanup() -> void:
 			var n: NPC = a
 			n.one_punch = false
 			n.look.erase("fire")
+			if n.down and not n.dead:
+				n.set("_down_t", 4.0)
 			if n.state in ["fight", "panic", "follow"]:
 				n.target = null
 				n.follow = null

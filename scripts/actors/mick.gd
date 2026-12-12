@@ -74,7 +74,13 @@ func shoot() -> void:
 		else:
 			punch()
 			return
-	if int(weapons.get(weapon, 0)) <= 0 or _cool > 0.0:
+	if int(weapons.get(weapon, 0)) <= 0:
+		weapons.erase(weapon)
+		weapon = "fists"
+		Game.notify.emit("Oot o' ammo! Fists it is.", 1.5)
+		punch()
+		return
+	if _cool > 0.0:
 		return
 	_cool = 0.35
 	weapons[weapon] = int(weapons[weapon]) - 1

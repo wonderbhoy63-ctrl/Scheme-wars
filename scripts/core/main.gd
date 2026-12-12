@@ -123,6 +123,7 @@ func _physics_process(dt: float) -> void:
 	if _tick <= 0.0:
 		_tick = 0.5
 		_populate()
+		_unstick()
 	_police(dt)
 	_update_night()
 	for t in _tracers:
@@ -132,6 +133,19 @@ func _physics_process(dt: float) -> void:
 		b[2] -= dt
 	_barks = _barks.filter(func(b): return b[2] > 0.0 and is_instance_valid(b[0]))
 	queue_redraw()
+
+
+## Nobody stays stuck inside a building: Mick (or his motor) is put back on the street.
+func _unstick() -> void:
+	var m: Mick = Game.player
+	var body: Node2D = m.car if m.car else m
+	if map.in_building(body.global_position):
+		var spot := map.find_open_spot(body.global_position, 2.0 if m.car else 0.5, 60.0)
+		body.global_position = spot
+		Game.step("moved oot a building")
+	for n in get_tree().get_nodes_in_group("people"):
+		if n != m and map.in_building((n as Node2D).global_position):
+			(n as Node2D).global_position = map.find_open_spot((n as Node2D).global_position, 0.5, 30.0)
 
 
 # --- Busy streets --------------------------------------------------------------------

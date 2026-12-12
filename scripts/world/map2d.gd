@@ -161,11 +161,29 @@ func find_open_spot(p: Vector2, clearance := 0.8, max_radius := 40.0) -> Vector2
 		var cand := p + Vector2(cos(a), sin(a)) * r
 		_ensure(key_of(cand), true)
 		q.transform = Transform2D(0, cand)
-		if space.intersect_shape(q, 1).is_empty() and not is_water(cand):
+		if space.intersect_shape(q, 1).is_empty() and not is_water(cand) and not in_building(cand):
 			return cand
 		a += 1.1
 		r += 0.7
+	# Nothing close: look further out, in bigger steps, so nobody starts in the river.
+	r = max_radius
+	while r <= 250.0:
+		for i in 16:
+			var cand2 := p + Vector2.from_angle(TAU * i / 16.0) * r
+			_ensure(key_of(cand2), true)
+			q.transform = Transform2D(0, cand2)
+			if space.intersect_shape(q, 1).is_empty() and not is_water(cand2) and not in_building(cand2):
+				return cand2
+		r += 6.0
 	return p
+
+
+## True if p is inside a building (the walls only block at their edges).
+func in_building(p: Vector2) -> bool:
+	var t: TileNode = tiles.get(key_of(p))
+	if t == null:
+		return false
+	return t.building_at(p - t.position)
 
 
 # =============================================================================
@@ -200,6 +218,27 @@ class TileNode:
 			out.append(Vector2(float(flat[i]), float(flat[i + 1])) * 0.1)
 			i += 2
 		return out
+
+	var _footprints: Array = []     # [Rect2, PackedVector2Array] built on first use
+
+	## True if lp (tile-local) is inside a building's footprint.
+	func building_at(lp: Vector2, pad := 0.0) -> bool:
+		if _footprints.is_empty() and not data.get("bldg", []).is_empty():
+			for b in data.bldg:
+				var poly := _pts(b.p)
+				if poly.size() < 3:
+					continue
+				var r := Rect2(poly[0], Vector2.ZERO)
+				for q in poly:
+					r = r.expand(q)
+				_footprints.append([r, poly])
+		for fp in _footprints:
+			var r2: Rect2 = fp[0]
+			if not r2.grow(pad).has_point(lp):
+				continue
+			if Geometry2D.is_point_in_polygon(lp, fp[1]):
+				return true
+		return false
 
 	func water_at(lp: Vector2) -> bool:
 		var inside := false

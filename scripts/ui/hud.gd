@@ -139,6 +139,8 @@ func _layout_buttons() -> void:
 		_buttons.append(["run", Vector2(right - 40.0 * s, bottom - 165.0 * s), r * 0.8, "RUN", true])
 		if m and (m.weapons.has("pistol") or m.weapons.has("smg") or m.weapons.has("shotgun")):
 			_buttons.append(["shoot", Vector2(right - 165.0 * s, bottom - 110.0 * s), r * 0.8, "SHOOT", false])
+		if m and m.weapons.size() > 1:
+			_buttons.append(["weapon", Vector2(right - 270.0 * s, bottom + 20.0 * s), r * 0.6, "SWAP", false])
 	_buttons.append(["map", Vector2(screen.x - 50.0 * s, 150.0 * s), 34.0 * s, "MAP", false])
 	_buttons.append(["pause", Vector2(screen.x - 50.0 * s, 230.0 * s), 34.0 * s, "II", false])
 	if _line != "":
