@@ -432,9 +432,10 @@ func _process(_dt: float) -> void:
 
 
 func _draw() -> void:
+	var rock := Vector2.ZERO
 	if rock_t > 0.0:
 		rock_t = maxf(0.0, rock_t - get_process_delta_time())
-		draw_set_transform(Vector2(sin(Time.get_ticks_msec() * 0.03) * 0.25, cos(Time.get_ticks_msec() * 0.041) * 0.15), 0.0, Vector2.ONE)
+		rock = Vector2(sin(Time.get_ticks_msec() * 0.03) * 0.25, cos(Time.get_ticks_msec() * 0.041) * 0.15)
 	var L := size.x
 	var W := size.y
 	var body := paint
@@ -442,8 +443,14 @@ func _draw() -> void:
 		body = Color(0.13, 0.12, 0.11)
 	elif wrecked:
 		body = paint.darkened(0.6)
-	# Shadow.
-	draw_rect(Rect2(-L * 0.5 + 0.25, -W * 0.5 + 0.3, L, W), Color(0, 0, 0, 0.3))
+	# Shadow, thrown away fae the sun whichever way the motor points; softer edge.
+	draw_set_transform(Vector2(0.45, 0.6).rotated(-rotation), 0.0, Vector2.ONE)
+	draw_rect(Rect2(-L * 0.5 - 0.1, -W * 0.5 - 0.1, L + 0.2, W + 0.2), Color(0, 0, 0, 0.12))
+	draw_rect(Rect2(-L * 0.5 + 0.1, -W * 0.5 + 0.05, L - 0.2, W - 0.1), Color(0, 0, 0, 0.25))
+	draw_set_transform(rock, 0.0, Vector2.ONE)
+	# Dark outline so the motor reads against any ground.
+	draw_rect(Rect2(-L * 0.5 + 0.1, -W * 0.5 - 0.06, L - 0.2, W + 0.12), Color(0.02, 0.02, 0.03, 0.85))
+	draw_rect(Rect2(-L * 0.5 - 0.06, -W * 0.5 + 0.15, L + 0.12, W - 0.3), Color(0.02, 0.02, 0.03, 0.85))
 	# Wheels poke out a touch.
 	for wx in [L * 0.32, -L * 0.32]:
 		for wy in [-W * 0.5, W * 0.5 - 0.22]:
@@ -451,6 +458,11 @@ func _draw() -> void:
 	# Body with rounded-ish corners.
 	draw_rect(Rect2(-L * 0.5 + 0.2, -W * 0.5, L - 0.4, W), body)
 	draw_rect(Rect2(-L * 0.5, -W * 0.5 + 0.2, L, W - 0.4), body)
+	# Shading: darker flanks, a bright crease down the middle, lit fae the sun's side.
+	var sun_side := Vector2(-0.55, -0.75).rotated(-rotation).y      # >0: the +y flank faces the sun
+	draw_rect(Rect2(-L * 0.5 + 0.25, -W * 0.5, L - 0.5, 0.16), body.darkened(0.25 if sun_side > 0.0 else 0.1))
+	draw_rect(Rect2(-L * 0.5 + 0.25, W * 0.5 - 0.16, L - 0.5, 0.16), body.darkened(0.1 if sun_side > 0.0 else 0.25))
+	draw_rect(Rect2(-L * 0.42, -0.06, L * 0.84, 0.12), body.lightened(0.12))
 	if kind == "bus":
 		draw_rect(Rect2(-L * 0.5 + 0.4, -W * 0.5 + 0.25, L - 0.8, W - 0.5), body.lightened(0.12))
 		for k in 6:
@@ -474,6 +486,9 @@ func _draw() -> void:
 		draw_rect(Rect2(cab1, -W * 0.5 + 0.18, 0.45, W - 0.36), Color(0.14, 0.18, 0.24))       # windscreen
 		draw_rect(Rect2(cab0 - 0.35, -W * 0.5 + 0.2, 0.35, W - 0.4), Color(0.14, 0.18, 0.24))  # back window
 		draw_rect(Rect2(cab0, -W * 0.5 + 0.12, cab1 - cab0, W - 0.24), body.lightened(0.1))    # roof
+		draw_rect(Rect2(cab0 + 0.1, -W * 0.5 + 0.25, (cab1 - cab0) * 0.5, 0.12), body.lightened(0.3))  # roof shine
+		# A glint across the windscreen.
+		draw_line(Vector2(cab1 + 0.08, -W * 0.5 + 0.3), Vector2(cab1 + 0.35, -W * 0.5 + 0.75), Color(1, 1, 1, 0.35), 0.07)
 		if kind == "cab":
 			draw_rect(Rect2(-0.2, -0.22, 0.45, 0.44), Color(1.0, 0.75, 0.1) if ai != "" else Color(0.3, 0.25, 0.1))
 		elif kind == "police":
@@ -491,8 +506,16 @@ func _draw() -> void:
 	draw_rect(Rect2(-L * 0.5, -W * 0.5 + 0.2, 0.14, 0.32), tail)
 	draw_rect(Rect2(-L * 0.5, W * 0.5 - 0.52, 0.14, 0.32), tail)
 	if n > 0.2 and not wrecked:
-		var beam := PackedVector2Array([Vector2(L * 0.5, -W * 0.35), Vector2(L * 0.5 + 14.0, -W * 1.8), Vector2(L * 0.5 + 14.0, W * 1.8), Vector2(L * 0.5, W * 0.35)])
-		draw_colored_polygon(beam, Color(1, 0.95, 0.7, 0.13 * n))
+		# Two soft beams that fade out down the road, and a red glow off the back.
+		var hot := Color(1, 0.95, 0.75, 0.42 * n)
+		var cold := Color(1, 0.95, 0.75, 0.0)
+		for sd in [-1.0, 1.0]:
+			var y0: float = sd * (W * 0.5 - 0.38)
+			var beam := PackedVector2Array([Vector2(L * 0.5, y0 - 0.15), Vector2(L * 0.5 + 13.0, y0 - 2.6 + sd * 0.8), Vector2(L * 0.5 + 13.0, y0 + 2.6 + sd * 0.8), Vector2(L * 0.5, y0 + 0.15)])
+			draw_polygon(beam, PackedColorArray([hot, cold, cold, hot]))
+		var tg := Color(1, 0.1, 0.05, (0.5 if brake else 0.25) * n)
+		var tz := Color(1, 0.1, 0.05, 0.0)
+		draw_polygon(PackedVector2Array([Vector2(-L * 0.5, -W * 0.45), Vector2(-L * 0.5 - 2.2, -W * 0.8), Vector2(-L * 0.5 - 2.2, W * 0.8), Vector2(-L * 0.5, W * 0.45)]), PackedColorArray([tg, tz, tz, tg]))
 	# Smoke when it's hurtin', flames when it's on fire.
 	var tms := Time.get_ticks_msec() * 0.001
 	if (health < max_hp * 0.3 or wrecked) and not exploded:

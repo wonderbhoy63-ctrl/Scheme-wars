@@ -143,9 +143,11 @@ func _draw() -> void:
 	var build: float = float(look.get("build", 1.0))
 	if _flash > 0.0:
 		jacket = jacket.lerp(Color.WHITE, 0.6)
-	# Shadow.
-	draw_set_transform(Vector2(0.12, 0.16), 0, Vector2(1.0, 0.8))
-	draw_circle(Vector2.ZERO, 0.36 * build, Color(0, 0, 0, 0.25))
+	# Shadow (thrown away fae the sun) and a soft contact shadow underfoot.
+	draw_set_transform(Vector2(0.2, 0.27), 0, Vector2(1.15, 0.85))
+	draw_circle(Vector2.ZERO, 0.34 * build, Color(0, 0, 0, 0.22))
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	draw_circle(Vector2.ZERO, 0.3 * build, Color(0, 0, 0, 0.15))
 	draw_set_transform(Vector2.ZERO, facing, Vector2.ONE)
 	if swimming:
 		draw_arc(Vector2.ZERO, 0.55, 0, TAU, 16, Color(0.7, 0.85, 1.0, 0.6), 0.08)
@@ -182,15 +184,18 @@ func _draw() -> void:
 		draw_line(Vector2(-0.3, -0.12), Vector2(0.2, -0.12), kc.darkened(0.4), 0.04)
 		draw_line(Vector2(-0.3, 0.12), Vector2(0.2, 0.12), kc.darkened(0.4), 0.04)
 		draw_line(Vector2(-0.12, -0.3), Vector2(-0.12, 0.3), Color(0.9, 0.85, 0.3, 0.6), 0.03)
-	# Shoulders / body.
+	# Shoulders / body, wi' a dark rim so folk stand oot fae the ground.
 	draw_set_transform(Vector2.ZERO, facing, Vector2(0.62, 1.0) * build)
+	draw_circle(Vector2.ZERO, 0.34, Color(0.03, 0.03, 0.04, 0.8))
 	draw_circle(Vector2.ZERO, 0.3, jacket)
+	draw_circle(Vector2(-0.06, -0.08), 0.17, jacket.lightened(0.12))
 	if look.has("sash"):
 		draw_line(Vector2(-0.2, -0.25), Vector2(0.2, 0.25), look.sash, 0.12)
 	if look.has("scarf"):
 		draw_circle(Vector2(0.05, 0), 0.14, look.scarf)
 	draw_set_transform(Vector2.ZERO, facing, Vector2.ONE)
 	# Head, hair, beard, hat.
+	draw_circle(Vector2(0.03, 0), 0.18, Color(0.03, 0.03, 0.04, 0.8))
 	draw_circle(Vector2(0.03, 0), 0.15, skin)
 	var style: String = str(look.get("hair_style", "short"))
 	if look.has("hat"):

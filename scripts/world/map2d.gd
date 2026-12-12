@@ -28,9 +28,16 @@ const FOOTPATH := Color(0.55, 0.50, 0.42)
 const LINE := Color(0.92, 0.92, 0.88)
 const YELLOW := Color(0.92, 0.78, 0.2)
 
+
+## A surface colour tagged for the ground shader (see ground.gdshader).
+static func code(c: Color, a: float) -> Color:
+	return Color(c.r, c.g, c.b, a)
+
 var index: Dictionary = {}
 var tiles := {}                 # Vector2i -> TileNode
 var building_material: ShaderMaterial
+var ground_material: ShaderMaterial
+var _wet := 0.0
 var font: Font
 var _queue: Array = []
 var _focus := Vector2.ZERO
@@ -40,6 +47,8 @@ func _ready() -> void:
 	index = read_json(DATA + "index.json")
 	building_material = ShaderMaterial.new()
 	building_material.shader = load("res://shaders/buildings.gdshader")
+	ground_material = ShaderMaterial.new()
+	ground_material.shader = load("res://shaders/ground.gdshader")
 	font = ThemeDB.fallback_font
 
 
@@ -102,6 +111,12 @@ func _process(_dt: float) -> void:
 	var cam := get_viewport().get_camera_2d()
 	if cam:
 		building_material.set_shader_parameter("cam", cam.get_screen_center_position())
+	var raining: bool = Game.main != null and Game.main._rain != null and bool(Game.main._rain.get("raining"))
+	_wet = move_toward(_wet, 1.0 if raining else 0.0, _dt / (20.0 if raining else 90.0))
+	ground_material.set_shader_parameter("wet", _wet)
+	ground_material.set_shader_parameter("night", Game.night())
+	building_material.set_shader_parameter("night", Game.night())
+	building_material.set_shader_parameter("wet", _wet)
 	if Game.player and is_instance_valid(Game.player):
 		var p: Vector2 = Game.player.global_position
 		if key_of(p) != key_of(_focus):
@@ -121,6 +136,7 @@ func _ensure(k: Vector2i, solid: bool) -> void:
 		Game.step("building map tile %d,%d" % [k.x, k.y])
 		t = TileNode.new()
 		t.map = self
+		t.material = ground_material
 		t.key = k
 		t.data = d
 		t.position = Vector2(k) * TILE
@@ -273,19 +289,19 @@ class TileNode:
 	func _draw() -> void:
 		var d := data
 		if d.has("ground"):
-			draw_rect(Rect2(0, 0, TILE, TILE), WATER)
+			draw_rect(Rect2(0, 0, TILE, TILE), Map2D.code(WATER, 0.98))
 			for t in _tris(d.ground):
-				draw_colored_polygon(t, GROUND)
+				draw_colored_polygon(t, Map2D.code(GROUND, 0.92))
 		else:
-			draw_rect(Rect2(0, 0, TILE, TILE), GROUND)
+			draw_rect(Rect2(0, 0, TILE, TILE), Map2D.code(GROUND, 0.92))
 		for t in _tris(d.get("green", [])):
-			draw_colored_polygon(t, GRASS)
+			draw_colored_polygon(t, Map2D.code(GRASS, 0.99))
 		for t in _tris(d.get("air", [])):
-			draw_colored_polygon(t, AIRSIDE)
+			draw_colored_polygon(t, Map2D.code(AIRSIDE, 0.91))
 		for t in _tris(d.get("plaza", [])):
-			draw_colored_polygon(t, PLAZA)
+			draw_colored_polygon(t, Map2D.code(PLAZA, 0.94))
 		for t in _water:
-			draw_colored_polygon(t, WATER)
+			draw_colored_polygon(t, Map2D.code(WATER, 0.98))
 		# Quay walls: a pale edge along the river.
 		var q: Array = d.get("quay", [])
 		var i := 0
@@ -293,7 +309,7 @@ class TileNode:
 			draw_line(Vector2(q[i], q[i + 1]) * 0.1, Vector2(q[i + 2], q[i + 3]) * 0.1, Color(0.55, 0.52, 0.48), 1.2)
 			i += 5
 		for t in _decks:
-			draw_colored_polygon(t, DECK)
+			draw_colored_polygon(t, Map2D.code(DECK, 0.90))
 		_draw_roads()
 		_draw_shadows()
 		_draw_parking()
@@ -307,19 +323,19 @@ class TileNode:
 			if cid >= 7 or cid == 0:
 				continue
 			var hw: float = float(r[1]) * 0.05
-			_band(_pts(r, 2), hw + 2.2, PAVEMENT)
+			_band(_pts(r, 2), hw + 2.2, Map2D.code(PAVEMENT, 0.95))
 		for r in roads:
 			var cid: int = r[0]
 			var hw: float = float(r[1]) * 0.05
 			var pts := _pts(r, 2)
-			var col := ROAD
+			var col := Map2D.code(ROAD, 0.97)
 			if cid == 8:
-				col = FOOTPATH
+				col = Map2D.code(FOOTPATH, 0.93)
 				hw = maxf(hw, 0.9)
 			elif cid == 7:
-				col = PLAZA.darkened(0.08)
+				col = Map2D.code(PLAZA.darkened(0.08), 0.94)
 			elif cid == 0:
-				col = MOTORWAY
+				col = Map2D.code(MOTORWAY, 0.96)
 			_band(pts, hw, col)
 		# Markings.
 		for r in roads:
@@ -434,9 +450,10 @@ class TileNode:
 				var wc := base * lit
 				wc.a = 1.0
 				var top := wc.lightened(0.04)
-				for v in [[a, 0.0, wc], [e, 0.0, wc], [e, h, top], [a, 0.0, wc], [e, h, top], [a, h, top]]:
+				var L := a.distance_to(e)
+				for v in [[a, 0.0, wc, 0.0], [e, 0.0, wc, L], [e, h, top, L], [a, 0.0, wc, 0.0], [e, h, top, L], [a, h, top, 0.0]]:
 					verts.append(v[0])
-					uvs.append(Vector2(v[1], 0))
+					uvs.append(Vector2(v[1], v[3]))
 					cols.append(v[2])
 			roofs.append([poly, b.get("t", []), h, base])
 		# Roofs last so they sit over the walls.
@@ -452,8 +469,30 @@ class TileNode:
 				if int(idx) >= poly.size():
 					continue
 				verts.append(poly[int(idx)])
-				uvs.append(Vector2(h, 0))
+				uvs.append(Vector2(h, -1.0))
 				cols.append(rc)
+			# Parapet: a lighter rim round the roof edge so each block reads crisply.
+			var area := 0.0
+			for k in poly.size():
+				var q0 := poly[k]
+				var q1 := poly[(k + 1) % poly.size()]
+				area += q0.x * q1.y - q1.x * q0.y
+			var sgn := 1.0 if area > 0.0 else -1.0
+			var rim := minf(0.7, 0.12 * h + 0.25)
+			var pc := rc.lightened(0.22)
+			for k in poly.size():
+				var a0 := poly[k]
+				var e0 := poly[(k + 1) % poly.size()]
+				if a0.distance_squared_to(e0) < 0.25:
+					continue
+				var inn := (e0 - a0).orthogonal().normalized() * rim * sgn
+				for v in [a0, e0, e0 + inn, a0, e0 + inn, a0 + inn]:
+					verts.append(v)
+					uvs.append(Vector2(h, -4.0))
+					cols.append(pc)
+			# Tenement-height roofs get a pair o' chimney stacks.
+			if h >= 9.0 and h <= 24.0 and poly.size() >= 4:
+				_chimneys(verts, cols, uvs, poly, h, base)
 		if verts.is_empty():
 			return
 		var arr := []
@@ -508,18 +547,68 @@ class TileNode:
 		add_child(mi)
 
 	static func _disc(verts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array, c: Vector2, r: float, h: float, col: Color) -> void:
-		var n := 8
+		# A lumpy outline (12 points, each pushed in or out a bit), the same
+		# every time for the same tree.
+		var n := 12
+		var rad: Array = []
+		for k in n:
+			rad.append(r * (0.82 + 0.3 * fposmod(sin(c.x * 12.9898 + c.y * 78.233 + k * 3.7) * 43758.5453, 1.0)))
 		for k in n:
 			var a0 := TAU * k / n
 			var a1 := TAU * (k + 1) / n
 			verts.append(c)
-			verts.append(c + Vector2(cos(a0), sin(a0)) * r)
-			verts.append(c + Vector2(cos(a1), sin(a1)) * r)
+			verts.append(c + Vector2(cos(a0), sin(a0)) * float(rad[k]))
+			verts.append(c + Vector2(cos(a1), sin(a1)) * float(rad[(k + 1) % n]))
 			for j in 3:
-				uvs.append(Vector2(h, 0))
+				uvs.append(Vector2(h, -2.0))
 			cols.append(col.lightened(0.08))
 			cols.append(col)
 			cols.append(col)
+
+	## Two chimney stacks along the roof's longest side, wi' pots on top.
+	static func _chimneys(verts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array, poly: PackedVector2Array, h: float, base: Color) -> void:
+		var best := 0.0
+		var dir := Vector2.RIGHT
+		var c := Vector2.ZERO
+		for k in poly.size():
+			c += poly[k]
+			var ed := poly[(k + 1) % poly.size()] - poly[k]
+			if ed.length() > best:
+				best = ed.length()
+				dir = ed / best
+		c /= poly.size()
+		if best < 8.0:
+			return
+		var side := dir.orthogonal()
+		var stack := base.darkened(0.25)
+		var top := base.darkened(0.45)
+		for s in [-0.28, 0.28]:
+			var m: Vector2 = c + dir * best * s
+			if not Geometry2D.is_point_in_polygon(m, poly):
+				continue
+			var hx := dir * 0.8
+			var hy := side * 0.4
+			var q := [m - hx - hy, m + hx - hy, m + hx + hy, m - hx + hy]
+			var h2 := h + 1.8
+			for k in 4:
+				var a: Vector2 = q[k]
+				var e: Vector2 = q[(k + 1) % 4]
+				for v in [[a, h], [e, h], [e, h2], [a, h], [e, h2], [a, h2]]:
+					verts.append(v[0])
+					uvs.append(Vector2(v[1], -3.0))
+					cols.append(stack)
+			for idx in [0, 1, 2, 0, 2, 3]:
+				verts.append(q[idx])
+				uvs.append(Vector2(h2, -3.0))
+				cols.append(top)
+			# Clay pots.
+			for pk in [-0.45, 0.0, 0.45]:
+				var pc: Vector2 = m + dir * pk
+				var pq := [pc + (-dir - side) * 0.14, pc + (dir - side) * 0.14, pc + (dir + side) * 0.14, pc + (-dir + side) * 0.14]
+				for idx2 in [0, 1, 2, 0, 2, 3]:
+					verts.append(pq[idx2])
+					uvs.append(Vector2(h2 + 0.4, -3.0))
+					cols.append(Color(0.62, 0.32, 0.2))
 
 	# --- Collision ----------------------------------------------------------------
 	func make_solid() -> void:

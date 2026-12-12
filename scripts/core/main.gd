@@ -78,6 +78,7 @@ func _ready() -> void:
 	glow.setup(map)
 	_night_layer = CanvasModulate.new()
 	add_child(_night_layer)
+	_add_vignette()
 	_make_sounds()
 	radio = Radio.new()
 	add_child(radio)
@@ -637,6 +638,30 @@ func bark(who: Node2D, text: String) -> void:
 
 
 # --- Day and night -------------------------------------------------------------------
+## A soft dark edge round the screen: pulls the eye to the middle, like a lens.
+func _add_vignette() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 9
+	add_child(layer)
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0.0))
+	g.set_color(1, Color(0, 0, 0, 0.42))
+	g.add_point(0.55, Color(0, 0, 0, 0.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.08, 1.08)
+	tex.width = 256
+	tex.height = 256
+	var r := TextureRect.new()
+	r.texture = tex
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(r)
+
+
 func _update_night() -> void:
 	var n := Game.night()
 	var dusk := 0.0
