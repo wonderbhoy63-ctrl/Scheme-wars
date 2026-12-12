@@ -16,6 +16,8 @@ var map: Map2D
 var camera: Camera2D
 var satnav: SatNav
 var taxi: TaxiService
+var transit: Transit
+var phone: Phone
 var hud: HUD
 var home_pos := Vector2.ZERO
 var markers: Array = []         # [mission_id, pos]
@@ -82,6 +84,10 @@ func _ready() -> void:
 	add_child(satnav)
 	taxi = TaxiService.new()
 	add_child(taxi)
+	transit = Transit.new()
+	add_child(transit)
+	phone = Phone.new()
+	add_child(phone)
 	var titan := map.landmark("titan_crane")
 	map.load_around(titan + Vector2(-10, -30))
 	home_pos = map.find_open_spot(map.landmark("dalmuir"), 1.0, 80.0)
@@ -106,6 +112,7 @@ func _ready() -> void:
 	add_child(_rain)
 	_build_markers()
 	_place_shops()
+	transit.setup()
 	Game.player_died.connect(_on_wasted)
 	Game.player_busted.connect(_on_busted)
 	Game.step("opening")
@@ -139,14 +146,16 @@ func _physics_process(dt: float) -> void:
 		return
 	# Camera: closer on foot, pulls back with speed in a motor.
 	var want := 15.0
-	var veh: Car = Game.player.car if Game.player.car else Game.player.riding
+	var veh: Node2D = Game.player.car if Game.player.car else Game.player.riding
 	if veh and is_instance_valid(veh):
-		want = lerpf(11.0, 4.8, clampf(absf(veh.speed) / 40.0, 0.0, 1.0))
+		want = lerpf(11.0, 4.8, clampf(absf(float(veh.get("speed"))) / 40.0, 0.0, 1.0))
+		if veh is Ride:
+			want = lerpf(8.0, 3.0, (veh as Ride).alt) if (veh as Ride).kind != "train" else lerpf(9.0, 4.5, clampf((veh as Ride).speed / 30.0, 0.0, 1.0))
 	_cam_zoom = lerpf(_cam_zoom, want, clampf(dt * 1.5, 0.0, 1.0))
 	camera.zoom = Vector2(_cam_zoom, _cam_zoom)
 	var lead := Vector2.ZERO
 	if veh and is_instance_valid(veh):
-		lead = veh.velocity * 0.75
+		lead = (veh.get("velocity") as Vector2) * 0.75
 	_shake = maxf(0.0, _shake - dt)
 	camera.global_position = p.global_position + lead + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake * 2.0
 	_tick -= dt
@@ -628,6 +637,7 @@ func _draw() -> void:
 	for dc in _decals:
 		draw_circle(dc[0], dc[1], dc[2])
 	_draw_route()
+	_draw_transit()
 	for ss in spray_shops:
 		var sp: Vector2 = ss[0]
 		if sp.distance_to(Game.player.global_position) < 120.0:
@@ -709,6 +719,51 @@ func _world_text(p: Vector2, txt: String, sc: float, c: Color) -> void:
 	draw_set_transform(p, 0, Vector2(sc, sc))
 	draw_string(ThemeDB.fallback_font, Vector2(-200, 8), txt, HORIZONTAL_ALIGNMENT_CENTER, 400, 22, c)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+
+func riding_anything() -> bool:
+	return Game.player != null and Game.player.riding != null
+
+
+func ride_out() -> void:
+	if taxi.riding():
+		taxi.get_out()
+	elif transit.riding():
+		Game.notify.emit("Ye cannae jump aff a movin' train. Well, ye can. Once.", 2.0)
+
+
+func ride_skip() -> void:
+	if taxi.riding():
+		taxi.skip()
+	elif transit.riding():
+		transit.skip()
+
+
+## Station, bus stop and departure signs on the ground.
+func _draw_transit() -> void:
+	if transit == null or Game.player == null:
+		return
+	var pp: Vector2 = Game.player.global_position
+	for st in transit.stations:
+		var p: Vector2 = st[1]
+		if p.distance_to(pp) < 140.0:
+			draw_circle(p, Transit.STATION_R, Color(0.1, 0.2, 0.55, 0.12))
+			draw_rect(Rect2(p - Vector2(2.2, 2.2), Vector2(4.4, 4.4)), Color(0.08, 0.16, 0.38))
+			draw_rect(Rect2(p - Vector2(2.2, 2.2), Vector2(4.4, 4.4)), Color(1, 1, 1, 0.9), false, 0.3)
+			_world_text(p + Vector2(0, -3.2), "SCOT TRAIL", 0.045, Color(0.85, 0.9, 1))
+			_world_text(p + Vector2(0, 4.2), String(st[0]).to_upper(), 0.035, Color(1, 1, 1))
+	for bs in transit.stops:
+		var p2: Vector2 = bs[1]
+		if p2.distance_to(pp) < 120.0:
+			draw_rect(Rect2(p2 - Vector2(2.0, 0.6), Vector2(4.0, 1.2)), Color(0.45, 0.15, 0.6, 0.9))
+			draw_circle(p2 + Vector2(0, -1.4), 0.7, Color(0.95, 0.85, 0.15))
+			_world_text(p2 + Vector2(0, -2.6), "BUS", 0.04, Color(1, 0.9, 1))
+	for fp in [transit.airport, transit.heliport]:
+		var p3: Vector2 = fp
+		if p3 != Vector2.INF and p3.distance_to(pp) < 160.0:
+			draw_circle(p3, 6.0, Color(0.95, 0.85, 0.15, 0.25))
+			draw_arc(p3, 6.0, 0, TAU, 24, Color(0.95, 0.85, 0.15), 0.4)
+			_world_text(p3 + Vector2(0, -7.5), "DEPARTURES", 0.05, Color(1, 0.95, 0.6))
 
 
 ## The sat nav line painted along the road ahead, GTA-style.

@@ -17,6 +17,15 @@ const PATTER := [
 	"Rain's comin'. Ye can always tell. It's Glesga.",
 ]
 
+const BUS_PATTER := [
+	"Exact change only. Ah'm no' a bank.",
+	"Sit doon, ye're makin' the place look untidy.",
+	"Naw, this disnae go tae Edinburgh. Naethin' goes tae Edinburgh if Ah can help it.",
+	"Ding the bell if ye want aff. Wance. WANCE.",
+	"See the boy at the back? Been on since Faifley. Two days.",
+]
+
+var mode := "taxi"              # "taxi" or "bus"
 var cab: Car = null
 var state := ""                 # "", "coming", "waiting", "riding"
 var dest := Vector2.INF
@@ -38,19 +47,41 @@ func riding() -> bool:
 	return state == "riding"
 
 
-## The TAXI button.
-func hail() -> void:
+func _who() -> String:
+	return "BUS DRIVER" if mode == "bus" else "CABBIE"
+
+
+## A bus from the stop Mick's standing at, to another stop.
+func hail_bus(to: Vector2) -> void:
+	if state != "":
+		cancel()
+	_hail("bus", to)
+
+
+## The TAXI button (or the phone app). to: where; INF = the sat nav target.
+func hail(to := Vector2.INF) -> void:
+	if (state == "coming" or state == "waiting") and to == Vector2.INF:
+		cancel("Taxi cancelled.")
+		return
+	_hail("taxi", to)
+
+
+func _hail(mode_: String, to: Vector2) -> void:
 	var m: Mick = Game.player
 	if m == null or m.dead or m.car:
 		return
-	if state == "coming" or state == "waiting":
-		cancel("Taxi cancelled.")
+	if Game.main.riding_anything():
 		return
+	if state != "":
+		cancel()
 	if Game.wanted_level > 0:
-		Game.notify.emit("Nae cabbie'll stop for ye wi' the polis on yer tail.", 2.5)
+		Game.notify.emit("Nae driver'll stop for ye wi' the polis on yer tail.", 2.5)
 		return
+	mode = mode_
 	var nav: SatNav = Game.main.satnav
-	dest = nav.target if nav.target != Vector2.INF else Game.main.home_pos
+	dest = to
+	if dest == Vector2.INF:
+		dest = nav.target if nav.target != Vector2.INF else Game.main.home_pos
 	if dest.distance_to(m.global_position) < 40.0:
 		Game.notify.emit("It's just there, ya lazy sod. Walk it.", 2.0)
 		return
@@ -72,7 +103,7 @@ func hail() -> void:
 	if at == Vector2.INF:
 		Game.notify.emit("Nae taxis about here. Get tae a main road.", 2.0)
 		return
-	cab = Game.main.spawn_car("cab", at, yaw)
+	cab = Game.main.spawn_car("bus" if mode == "bus" else "cab", at, yaw)
 	cab.ai = "taxi"
 	cab.cruise = 13.0
 	cab.plan_to(pp)
@@ -80,7 +111,7 @@ func hail() -> void:
 	_t = 0.0
 	_best_d = INF
 	_best_t = 0.0
-	Game.notify.emit("Taxi's on its way. Stay put.", 2.0)
+	Game.notify.emit("Bus is on its way. Stay at the stop." if mode == "bus" else "Taxi's on its way. Stay put.", 2.0)
 	Game.main.sfx("ring")
 
 
@@ -128,11 +159,17 @@ func board() -> void:
 	meter = FLAG
 	_last_pos = cab.global_position
 	_patter_t = 4.0
-	cab.cruise = 17.0
+	cab.cruise = 13.0 if mode == "bus" else 17.0
 	cab.plan_to(dest)
 	if cab.route.is_empty():
-		Game.hud.say("CABBIE", "Where? Naw, Ah cannae get there. Oot ye get.", 3.0)
+		Game.hud.say(_who(), "Where? Naw, Ah cannae get there. Oot ye get.", 3.0)
 		get_out(false)
+		return
+	if mode == "bus":
+		meter = 0.0
+		var cost := mini(2, Game.cash)
+		Game.add_cash(-cost)
+		Game.hud.say(_who(), "Two quid. Ta. Sit doon. Or gie's £%d and Ah'll no' stop at every close." % skip_price(), 4.0)
 		return
 	var fare := FLAG + int(Route.length_of(cab.route) / 100.0) * PER_100M
 	Game.hud.say("CABBIE", "Aye, nae bother. That'll be aboot £%d. Or gie's £%d and Ah'll take the shortcut." % [fare, skip_price()], 4.0)
@@ -142,6 +179,8 @@ func skip_price() -> int:
 	if cab == null or not is_instance_valid(cab):
 		return 0
 	var left := Route.length_of(cab.route.slice(cab.route_i))
+	if mode == "bus":
+		return 5
 	return maxi(10, int(meter) + int(left / 100.0 * PER_100M * 1.5) + 5)
 
 
@@ -176,7 +215,7 @@ func skip() -> void:
 	Game.player.global_position = end
 	await get_tree().create_timer(0.3).timeout
 	Game.hud.fade(0.0)
-	Game.hud.say("CABBIE", "There ye go. Didnae even see the M8, did ye?", 2.5)
+	Game.hud.say(_who(), "There ye go. Didnae even see the M8, did ye?", 2.5)
 	_skipping = false
 	get_out(false)
 
@@ -193,7 +232,7 @@ func get_out(pay := true) -> void:
 			Game.notify.emit("Fare: £%d. Cheers, pal." % fare, 2.0)
 		else:
 			Game.add_cash(-Game.cash)
-			Game.hud.say("CABBIE", "Ye're short? Ach, gie's whit ye've got. Tight git.", 2.5)
+			Game.hud.say(_who(), "Ye're short? Ach, gie's whit ye've got. Tight git.", 2.5)
 	m.riding = null
 	m.visible = true
 	m.collision_layer = 4
@@ -233,7 +272,7 @@ func _physics_process(dt: float) -> void:
 				_wait_t = 0.0
 				cab.horn_t = 0.4
 				Game.main.sfx("horn")
-				Game.notify.emit("Yer taxi's here. Press MOTOR tae hop in.", 3.0)
+				Game.notify.emit(("Yer bus is here." if mode == "bus" else "Yer taxi's here.") + " Press MOTOR tae hop in.", 3.0)
 			elif _t > 3.0 and fmod(_t, 3.0) < dt:
 				cab.plan_to(m.global_position)
 				# Stuck in traffic or lost? Bring it roond the corner.
@@ -253,13 +292,14 @@ func _physics_process(dt: float) -> void:
 			_last_pos = cab.global_position
 			m.global_position = cab.global_position
 			if Game.wanted_level > 0:
-				Game.hud.say("CABBIE", "The polis? Naw, naw. OOT!", 2.5)
+				Game.hud.say(_who(), "The polis? Naw, naw. OOT!", 2.5)
 				get_out()
 				return
 			_patter_t -= dt
 			if _patter_t <= 0.0:
 				_patter_t = Game.rng.randf_range(14.0, 22.0)
-				Game.hud.say("CABBIE", PATTER[Game.rng.randi() % PATTER.size()], 4.0)
+				var lines: Array = BUS_PATTER if mode == "bus" else PATTER
+				Game.hud.say(_who(), lines[Game.rng.randi() % lines.size()], 4.0)
 			if cab.arrived or cab.route.is_empty():
-				Game.hud.say("CABBIE", "Here we are, pal.", 2.0)
+				Game.hud.say(_who(), "Here we are, pal." if mode == "taxi" else "Yer stop. Mind the step.", 2.0)
 				get_out()

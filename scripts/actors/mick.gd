@@ -8,7 +8,7 @@ const GUN_NAMES := {"fists": "Fists", "pistol": "Pistol", "smg": "Uzi", "shotgun
 const COOL := {"pistol": 0.32, "smg": 0.08, "shotgun": 0.75, "rocket": 1.1, "flamer": 0.07}
 
 var car: Car = null
-var riding: Car = null          # in the back of a taxi
+var riding: Node2D = null       # in a taxi, bus, train or plane
 var weapons := {"fists": 1}     # weapon -> ammo (fists: 1)
 var armour := 0.0
 var _regen := 0.0
@@ -36,9 +36,9 @@ func _physics_process(dt: float) -> void:
 		if is_instance_valid(riding):
 			global_position = riding.global_position
 		if Input.is_action_just_pressed("enter"):
-			Game.main.taxi.get_out()
+			Game.main.ride_out()
 		elif Input.is_action_just_pressed("taxi"):
-			Game.main.taxi.skip()
+			Game.main.ride_skip()
 		return
 	if car:
 		global_position = car.global_position
@@ -50,8 +50,8 @@ func _physics_process(dt: float) -> void:
 	if dead:
 		return
 	var dir := input_dir()
-	var running := Input.is_action_pressed("run") or dir.length() > 0.95
-	move_toward_dir(dir, 5.6 if running else 2.6, dt)
+	var running := Input.is_action_pressed("run") or Game.run_on or dir.length() > 0.8
+	move_toward_dir(dir, 7.2 if running else 3.0, dt)
 	if Input.is_action_just_pressed("punch"):
 		if weapon in GUNS:
 			shoot()
@@ -64,7 +64,12 @@ func _physics_process(dt: float) -> void:
 	if Input.is_action_just_pressed("enter"):
 		try_enter()
 	if Input.is_action_just_pressed("taxi"):
-		Game.main.taxi.hail()
+		if Game.main.transit.here() != "":
+			Game.main.transit.use_here()
+		else:
+			Game.main.taxi.hail()
+	if Input.is_action_just_pressed("phone"):
+		Game.main.phone.open()
 	_regen += dt
 	if _regen > 1.0:
 		_regen = 0.0

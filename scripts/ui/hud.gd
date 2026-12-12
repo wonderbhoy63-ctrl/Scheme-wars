@@ -165,6 +165,97 @@ var _big_col := Color.WHITE
 var _big_t := 0.0
 
 
+## Phone-style list menu with pages. Returns the picked index, or -1 if closed.
+signal menu_picked(i: int)
+var _menu_title := ""
+var _menu_opts: Array = []
+var _menu_page := 0
+const MENU_PER_PAGE := 8
+
+
+func menu(title: String, options: Array) -> int:
+	_menu_title = title
+	_menu_opts = options
+	_menu_page = 0
+	var was_paused := get_tree().paused
+	get_tree().paused = true
+	var i: int = await menu_picked
+	_menu_title = ""
+	_menu_opts = []
+	get_tree().paused = was_paused and _map_open
+	return i
+
+
+func menu_open() -> bool:
+	return _menu_title != ""
+
+
+func _phone_rect() -> Rect2:
+	var pw := minf(screen.x * 0.62, 760.0)
+	return Rect2(screen.x * 0.5 - pw * 0.5, 14, pw, screen.y - 28)
+
+
+func _menu_item_rect(k: int) -> Rect2:
+	var pr := _phone_rect()
+	var col := k % 2
+	var row := k / 2
+	var bw := (pr.size.x - 60) * 0.5
+	var top := pr.position.y + 112
+	var bh := (pr.size.y - 112 - 96) / 4.0
+	return Rect2(pr.position.x + 20 + col * (bw + 20), top + row * bh, bw, bh - 12)
+
+
+func _menu_nav_rects() -> Array:
+	var pr := _phone_rect()
+	var y := pr.end.y - 80
+	var bw := (pr.size.x - 80) / 3.0
+	return [Rect2(pr.position.x + 20, y, bw, 62), Rect2(pr.position.x + 40 + bw, y, bw, 62), Rect2(pr.position.x + 60 + bw * 2, y, bw, 62)]
+
+
+func _menu_tap(p: Vector2) -> void:
+	var pages := maxi(1, ceili(float(_menu_opts.size()) / MENU_PER_PAGE))
+	for k in MENU_PER_PAGE:
+		var i := _menu_page * MENU_PER_PAGE + k
+		if i < _menu_opts.size() and _menu_item_rect(k).has_point(p):
+			menu_picked.emit(i)
+			return
+	var nav := _menu_nav_rects()
+	if (nav[0] as Rect2).has_point(p) and _menu_page > 0:
+		_menu_page -= 1
+	elif (nav[1] as Rect2).has_point(p) or not _phone_rect().has_point(p):
+		menu_picked.emit(-1)
+	elif (nav[2] as Rect2).has_point(p) and _menu_page < pages - 1:
+		_menu_page += 1
+
+
+func _draw_menu() -> void:
+	var pr := _phone_rect()
+	_ui.draw_rect(Rect2(Vector2.ZERO, screen), Color(0, 0, 0, 0.55))
+	_ui.draw_rect(pr.grow(6), Color(0.05, 0.05, 0.06))
+	_ui.draw_rect(pr, Color(0.09, 0.12, 0.18))
+	var lines := _menu_title.split("\n")
+	_text(pr.position + Vector2(0, 46), lines[0], 30, Color(0.4, 1.0, 0.55), HORIZONTAL_ALIGNMENT_CENTER, pr.size.x)
+	if lines.size() > 1:
+		_text(pr.position + Vector2(0, 84), lines[1], 20, Color(0.85, 0.9, 1.0), HORIZONTAL_ALIGNMENT_CENTER, pr.size.x)
+	for k in MENU_PER_PAGE:
+		var i := _menu_page * MENU_PER_PAGE + k
+		if i >= _menu_opts.size():
+			break
+		var r := _menu_item_rect(k)
+		_ui.draw_rect(r, Color(0.16, 0.22, 0.34))
+		_ui.draw_rect(Rect2(r.position, Vector2(6, r.size.y)), Color(0.3, 0.7, 1.0))
+		_ui.draw_multiline_string(font, r.position + Vector2(16, r.size.y * 0.5 - 4), String(_menu_opts[i]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 24, 21, 2, Color.WHITE)
+	var pages := maxi(1, ceili(float(_menu_opts.size()) / MENU_PER_PAGE))
+	var nav := _menu_nav_rects()
+	var labels := ["◂ BACK" if _menu_page > 0 else "", "CLOSE", ("MAIR ▸  %d/%d" % [_menu_page + 1, pages]) if _menu_page < pages - 1 else ""]
+	for j in 3:
+		if labels[j] == "":
+			continue
+		var r2: Rect2 = nav[j]
+		_ui.draw_rect(r2, Color(0.55, 0.1, 0.1) if j == 1 else Color(0.2, 0.3, 0.45))
+		_text(r2.position + Vector2(0, 41), labels[j], 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r2.size.x)
+
+
 func ask(question: String, options: Array) -> int:
 	_question = question
 	_options = options
@@ -177,7 +268,7 @@ func ask(question: String, options: Array) -> int:
 # --- Touch controls -----------------------------------------------------------------
 func _layout_buttons() -> void:
 	_buttons.clear()
-	if _loading or _map_open or _paused or _question != "":
+	if _loading or _map_open or _paused or _question != "" or _menu_title != "":
 		return
 	var s: float = float(Game.settings.get("button_scale", 1.0)) * screen.y / 720.0
 	var r := 54.0 * s
@@ -187,8 +278,11 @@ func _layout_buttons() -> void:
 	var m: Mick = Game.player
 	var tx = Game.main.taxi if Game.main else null
 	if m and m.riding:
-		_buttons.append(["taxi_skip", Vector2(right, bottom - 30.0 * s), r * 1.1, "SKIP £%d" % tx.skip_price(), false])
-		_buttons.append(["enter", Vector2(right - 150.0 * s, bottom + 10.0 * s), r * 0.85, "OOT", false])
+		if tx and tx.riding():
+			_buttons.append(["taxi_skip", Vector2(right, bottom - 30.0 * s), r * 1.1, "SKIP £%d" % tx.skip_price(), false])
+			_buttons.append(["enter", Vector2(right - 150.0 * s, bottom + 10.0 * s), r * 0.85, "OOT", false])
+		else:
+			_buttons.append(["taxi_skip", Vector2(right, bottom - 30.0 * s), r * 1.1, "SKIP", false])
 	elif m and m.car:
 		_buttons.append(["gas", Vector2(right, bottom - 40.0 * s), r * 1.15, "GAS", true])
 		_buttons.append(["brake", Vector2(right - 135.0 * s, bottom + 10.0 * s), r, "BRAKE", true])
@@ -199,7 +293,7 @@ func _layout_buttons() -> void:
 	else:
 		_buttons.append(["punch", Vector2(right, bottom - 30.0 * s), r * 1.1, "PUNCH", false])
 		_buttons.append(["enter", Vector2(right - 140.0 * s, bottom + 10.0 * s), r * 0.85, "MOTOR", false])
-		_buttons.append(["run", Vector2(right - 40.0 * s, bottom - 165.0 * s), r * 0.8, "RUN", true])
+		_buttons.append(["run", Vector2(right - 40.0 * s, bottom - 165.0 * s), r * 0.8, "RUN ON" if Game.run_on else "RUN", false])
 		var has_gun := false
 		if m:
 			for g in Mick.GUNS:
@@ -210,16 +304,20 @@ func _layout_buttons() -> void:
 		if m and m.weapons.size() > 1:
 			_buttons.append(["weapon", Vector2(right - 270.0 * s, bottom + 20.0 * s), r * 0.6, "SWAP", false])
 		var tl := "TAXI"
-		if tx and (tx.state == "coming" or tx.state == "waiting"):
+		var here: String = Game.main.transit.here() if Game.main and Game.main.transit else ""
+		if here != "":
+			tl = {"train": "TRAIN", "bus": "BUS", "fly": "FLY"}[here]
+		elif tx and (tx.state == "coming" or tx.state == "waiting"):
 			tl = "CANCEL"
 		_buttons.append(["taxi", Vector2(right - 280.0 * s, bottom - 100.0 * s), r * 0.6, tl, false])
 	_buttons.append(["map", Vector2(screen.x - 50.0 * s, 150.0 * s), 34.0 * s, "MAP", false])
 	_buttons.append(["pause", Vector2(screen.x - 50.0 * s, 230.0 * s), 34.0 * s, "II", false])
+	_buttons.append(["phone", Vector2(screen.x - 50.0 * s, 310.0 * s), 34.0 * s, "PHONE", false])
 	if _line != "":
 		_buttons.append(["skip", Vector2(screen.x * 0.5, screen.y - 40.0 * s), 30.0 * s, "SKIP", false])
 	if lh:
 		for b in _buttons:
-			if b[0] != "map" and b[0] != "pause" and b[0] != "skip":
+			if not b[0] in ["map", "pause", "skip", "phone"]:
 				b[1].x = screen.x - b[1].x
 
 
@@ -241,14 +339,36 @@ func _touch_down(idx: int, p: Vector2) -> void:
 	if _fault_on:
 		_gui_fault_tap(p)
 		return
+	if _menu_title != "":
+		_menu_tap(p)
+		return
 	if _question != "":
 		for i in _options.size():
 			if _option_rect(i).has_point(p):
 				asked.emit(i)
 		return
 	if _map_open:
+		if _map_close_rect().has_point(p):
+			_map_open = false
+			_map_zoom = 1.0
+			get_tree().paused = false
+			return
+		if _map_places_rect().has_point(p):
+			_map_open = false
+			_map_zoom = 1.0
+			get_tree().paused = false
+			Game.main.phone.open_satnav()
+			return
+		if _map_zoom > 1.0 and _map_zoomout_rect().has_point(p):
+			_map_zoom = 1.0
+			return
 		var wp := _map_to_world(p)
-		if wp != Vector2.INF and not _map_close_rect().has_point(p) and Game.main and Game.main.satnav:
+		if wp != Vector2.INF and _map_zoom <= 1.0:
+			# First tap zooms in on that bit; the next one drops the pin.
+			_map_zoom = 4.0
+			_map_centre = wp
+			return
+		if wp != Vector2.INF and Game.main and Game.main.satnav:
 			var nav: SatNav = Game.main.satnav
 			if nav.waypoint != Vector2.INF and wp.distance_to(nav.waypoint) < 60.0:
 				nav.clear_waypoint()
@@ -273,7 +393,12 @@ func _touch_down(idx: int, p: Vector2) -> void:
 			elif a == "skip":
 				_line_t = 0.0
 			elif a == "taxi_skip":
-				Game.main.taxi.skip()
+				Game.main.ride_skip()
+			elif a == "run":
+				Game.run_on = not Game.run_on
+				Game.notify.emit("Runnin'" if Game.run_on else "Walkin'", 0.8)
+			elif a == "phone":
+				Game.main.phone.open()
 			else:
 				Input.action_press(a)
 				_held[idx] = a
@@ -518,7 +643,7 @@ func _on_draw() -> void:
 		_text(Vector2(w * 0.22, h * 0.26), _toast, 24, Color(0.85, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, w * 0.56)
 	# Buttons and stick.
 	for b in _buttons:
-		var pressed: bool = InputMap.has_action(b[0]) and Input.is_action_pressed(b[0])
+		var pressed: bool = (InputMap.has_action(b[0]) and Input.is_action_pressed(b[0])) or (b[0] == "run" and Game.run_on)
 		_ui.draw_circle(b[1], b[2], Color(1, 1, 1, 0.28 if pressed else 0.13))
 		_ui.draw_arc(b[1], b[2], 0, TAU, 32, Color(1, 1, 1, 0.55), 3.0)
 		_text(b[1] + Vector2(-b[2], 8), b[3], int(maxf(16.0, b[2] * 0.36)), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, b[2] * 2.0)
@@ -541,6 +666,8 @@ func _on_draw() -> void:
 		_draw_map()
 	if _paused:
 		_draw_pause()
+	if _menu_title != "":
+		_draw_menu()
 
 
 func _star(c: Vector2, r: float, col: Color) -> void:
@@ -593,9 +720,9 @@ func _draw_minimap() -> void:
 	var sz := 190.0
 	var r := Rect2(w - 330, 160, sz, sz)
 	var span := 520.0      # metres across
-	var veh: Car = m.car if m.car else m.riding
+	var veh: Node2D = m.car if m.car else m.riding
 	if veh and is_instance_valid(veh):
-		span = lerpf(520.0, 900.0, clampf(absf(veh.speed) / 35.0, 0.0, 1.0))
+		span = lerpf(520.0, 900.0, clampf(absf(float(veh.get("speed"))) / 35.0, 0.0, 1.0))
 	var b: Array = Game.map.index.bounds
 	var wr := Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
 	var tsz := _map_tex.get_size()
@@ -692,30 +819,58 @@ func _map_close_rect() -> Rect2:
 	return Rect2(screen.x - 190, 8, 170, 54)
 
 
+func _map_places_rect() -> Rect2:
+	return Rect2(20, 8, 190, 54)
+
+
+func _map_zoomout_rect() -> Rect2:
+	return Rect2(screen.x - 390, 8, 190, 54)
+
+
+var _map_zoom := 1.0
+var _map_centre := Vector2.ZERO
+
+
+## [full world rect, world rect shown, screen origin, metres->pixels]
+func _map_view() -> Array:
+	var b: Array = Game.map.index.bounds
+	var full := Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
+	var view := full
+	if _map_zoom > 1.0:
+		var sz := full.size / _map_zoom
+		var pos := (_map_centre - sz * 0.5).clamp(full.position, full.end - sz)
+		view = Rect2(pos, sz)
+	var fit := minf((screen.x - 80) / view.size.x, (screen.y - 120) / view.size.y)
+	var org := Vector2((screen.x - view.size.x * fit) * 0.5, 70)
+	return [full, view, org, fit]
+
+
 ## Screen point on the big map -> world point (INF if off the map).
 func _map_to_world(p: Vector2) -> Vector2:
 	if _map_tex == null or Game.map == null:
 		return Vector2.INF
-	var b: Array = Game.map.index.bounds
-	var wr := Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
-	var fit := minf((screen.x - 80) / wr.size.x, (screen.y - 120) / wr.size.y)
-	var size := wr.size * fit
-	var org := Vector2((screen.x - size.x) * 0.5, 70)
-	if not Rect2(org, size).has_point(p):
+	var mv := _map_view()
+	var view: Rect2 = mv[1]
+	var org: Vector2 = mv[2]
+	var fit: float = mv[3]
+	if not Rect2(org, view.size * fit).has_point(p):
 		return Vector2.INF
-	return wr.position + (p - org) / fit
+	return view.position + (p - org) / fit
 
 
 func _draw_map() -> void:
 	_ui.draw_rect(Rect2(Vector2.ZERO, screen), Color(0.04, 0.05, 0.07, 0.96))
 	if _map_tex == null or Game.map == null:
 		return
-	var b: Array = Game.map.index.bounds
-	var wr := Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
-	var fit := minf((screen.x - 80) / wr.size.x, (screen.y - 120) / wr.size.y)
-	var size := wr.size * fit
-	var org := Vector2((screen.x - size.x) * 0.5, 70)
-	_ui.draw_texture_rect(_map_tex, Rect2(org, size), false)
+	var mv := _map_view()
+	var full: Rect2 = mv[0]
+	var view: Rect2 = mv[1]
+	var org: Vector2 = mv[2]
+	var fit: float = mv[3]
+	var size := view.size * fit
+	var tscale := _map_tex.get_size() / full.size
+	_ui.draw_texture_rect_region(_map_tex, Rect2(org, size), Rect2((view.position - full.position) * tscale, view.size * tscale))
+	var wr := view
 	var to_screen := func(p: Vector2) -> Vector2: return org + (p - wr.position) * fit
 	if Game.main:
 		for jb in Game.main.job_boxes:
@@ -753,7 +908,36 @@ func _draw_map() -> void:
 		var pp: Vector2 = to_screen.call(Game.player.global_position)
 		_ui.draw_circle(pp, 10, Color.WHITE)
 		_ui.draw_circle(pp, 6, Color(0.9, 0.1, 0.1))
-	_text(Vector2(20, 44), "Tap tae drop a sat-nav pin (tap it again tae clear)   Red M: story   Yellow: Tam's jobs   S: spray   C: crusher", 19, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, screen.x - 230)
+	# Transit: stations (navy), bus stops (purple), departures (yellow plane).
+	if Game.main and Game.main.transit and _map_zoom > 1.0:
+		for st in Game.main.transit.stations:
+			var tsp: Vector2 = to_screen.call(st[1])
+			_ui.draw_rect(Rect2(tsp - Vector2(7, 7), Vector2(14, 14)), Color(0.15, 0.3, 0.8))
+			_text(tsp + Vector2(10, 6), String(st[0]), 14, Color(0.8, 0.88, 1.0))
+		for bs in Game.main.transit.stops:
+			_ui.draw_circle(to_screen.call(bs[1]), 6, Color(0.7, 0.3, 0.9))
+	if Game.main and Game.main.transit:
+		for fp in [Game.main.transit.airport, Game.main.transit.heliport]:
+			if fp != Vector2.INF:
+				var fsp: Vector2 = to_screen.call(fp)
+				_ui.draw_circle(fsp, 9, Color(0.95, 0.85, 0.15))
+				_text(fsp + Vector2(-10, 6), "✈", 15, Color.BLACK, HORIZONTAL_ALIGNMENT_CENTER, 20, false)
+	# Hide anything drawn past the edge of the map when zoomed in.
+	var mr := Rect2(org, size)
+	var bg := Color(0.04, 0.05, 0.07)
+	_ui.draw_rect(Rect2(0, 0, screen.x, mr.position.y), bg)
+	_ui.draw_rect(Rect2(0, mr.end.y, screen.x, screen.y - mr.end.y), bg)
+	_ui.draw_rect(Rect2(0, 0, mr.position.x, screen.y), bg)
+	_ui.draw_rect(Rect2(mr.end.x, 0, screen.x - mr.end.x, screen.y), bg)
+	var tip := "Tap where ye want tae go tae zoom in" if _map_zoom <= 1.0 else "Tap tae drop the sat-nav pin (tap it again tae clear)"
+	_text(Vector2(0, screen.y - 16), tip + "     M: story   Yellow: Tam's jobs   S: spray   C: crusher   Blue: stations   Purple: buses", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, screen.x)
+	var pl := _map_places_rect()
+	_ui.draw_rect(pl, Color(0.15, 0.45, 0.85, 0.95))
+	_text(pl.position + Vector2(0, 37), "PLACES", 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, pl.size.x)
+	if _map_zoom > 1.0:
+		var zr := _map_zoomout_rect()
+		_ui.draw_rect(zr, Color(0.2, 0.3, 0.45, 0.95))
+		_text(zr.position + Vector2(0, 37), "ZOOM OOT", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, zr.size.x)
 	var cr := _map_close_rect()
 	_ui.draw_rect(cr, Color(0.6, 0.1, 0.1, 0.95))
 	_text(cr.position + Vector2(0, 37), "CLOSE", 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, cr.size.x)
@@ -793,8 +977,12 @@ func _draw_fault() -> void:
 func _notification(what: int) -> void:
 	# Phone back button opens the pause menu instead of quitting.
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _loading:
+		if _menu_title != "":
+			menu_picked.emit(-1)
+			return
 		if _map_open:
 			_map_open = false
+			_map_zoom = 1.0
 			get_tree().paused = false
 			return
 		_paused = true

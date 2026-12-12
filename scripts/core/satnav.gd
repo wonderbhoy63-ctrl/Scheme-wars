@@ -10,6 +10,7 @@ const OFF_ROUTE := 28.0         # this far off the line and it recalculates
 var target := Vector2.INF       # where we're going
 var label := ""                 # what it is ("Mission", "Waypoint"...)
 var waypoint := Vector2.INF     # pin dropped on the big map
+var waypoint_label := "Waypoint"
 var route := PackedVector2Array()
 var idx := 0                    # first route point still ahead of Mick
 var text := ""                  # "Turn left in 120 m"
@@ -22,8 +23,9 @@ var _last_turn_said := ""
 var _off_count := 0
 
 
-func set_waypoint(p: Vector2) -> void:
+func set_waypoint(p: Vector2, lbl := "Waypoint") -> void:
 	waypoint = p
+	waypoint_label = lbl
 	_replan = 0.0
 	_think = 0.0
 	Game.notify.emit("Waypoint set. Follow the blue line.", 2.0)
@@ -45,7 +47,7 @@ func _pick_target() -> void:
 			Game.notify.emit("Ye've arrived. Nae bother.", 2.0)
 		else:
 			target = waypoint
-			label = "Waypoint"
+			label = waypoint_label
 			return
 	var marks: Array = Game.hud._mission_marks
 	if not marks.is_empty():
