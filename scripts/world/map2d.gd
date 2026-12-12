@@ -37,8 +37,7 @@ var _focus := Vector2.ZERO
 
 
 func _ready() -> void:
-	var f := FileAccess.open(DATA + "index.json", FileAccess.READ)
-	index = JSON.parse_string(f.get_as_text())
+	index = read_json(DATA + "index.json")
 	building_material = ShaderMaterial.new()
 	building_material.shader = load("res://shaders/buildings.gdshader")
 	font = ThemeDB.fallback_font
@@ -132,10 +131,27 @@ func _ensure(k: Vector2i, solid: bool) -> void:
 
 
 func _read(k: Vector2i):
-	var path := DATA + "tiles/%d_%d.json" % [k.x, k.y]
-	if not FileAccess.file_exists(path):
-		return {}
-	return JSON.parse_string(FileAccess.get_file_as_string(path))
+	var d = read_json(DATA + "tiles/%d_%d.json" % [k.x, k.y])
+	return d if d != null else {}
+
+
+## The map files ship squashed (".jsonz", Godot's gzip) to keep the download
+## wee; plain ".json" still works if it's there.
+static func read_text(path: String) -> String:
+	if FileAccess.file_exists(path + "z"):
+		var z := FileAccess.open_compressed(path + "z", FileAccess.READ, FileAccess.COMPRESSION_GZIP)
+		if z:
+			return z.get_as_text()
+	if FileAccess.file_exists(path):
+		return FileAccess.get_file_as_string(path)
+	return ""
+
+
+static func read_json(path: String):
+	var t := read_text(path)
+	if t == "":
+		return null
+	return JSON.parse_string(t)
 
 
 ## True if p is open water (not a bridge deck).

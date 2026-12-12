@@ -27,11 +27,11 @@ static func load_net() -> void:
 	if loaded:
 		return
 	loaded = true
-	var f := FileAccess.open("res://data/map/roads.json", FileAccess.READ)
-	if f == null:
+	var raw = Map2D.read_json("res://data/map/roads.json")
+	if raw == null:
 		push_warning("roads.json missing: no traffic")
 		return
-	var data: Dictionary = JSON.parse_string(f.get_as_text())
+	var data: Dictionary = raw
 	var n: Array = data.n
 	nodes.resize(n.size() / 2)
 	for i in nodes.size():

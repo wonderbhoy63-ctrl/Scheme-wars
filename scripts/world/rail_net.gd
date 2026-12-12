@@ -16,10 +16,10 @@ static func load_net() -> void:
 	if loaded:
 		return
 	loaded = true
-	var f := FileAccess.open("res://data/map/rails.json", FileAccess.READ)
-	if f == null:
+	var raw = Map2D.read_json("res://data/map/rails.json")
+	if raw == null:
 		return
-	var lines: Array = JSON.parse_string(f.get_as_text())
+	var lines: Array = raw
 	var index := {}
 	for l in lines:
 		var arr: Array = l

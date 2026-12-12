@@ -132,7 +132,7 @@ func _start() -> void:
 		camera.global_position = Game.player.global_position
 		map.load_around(Game.player.global_position)
 		hud.notify("Welcome back, Mick.\nDeepest Darkest Dalmuir", 4.0)
-		Game.objective_changed.emit("Free roam. Red phone boxes: the story. Yellow: Tam's odd jobs. Crates: goodies.")
+		Game.objective_changed.emit("Free roam. Red phone boxes: the story. Yellow: side jobs (or the Jobs app). Crates: goodies.")
 	else:
 		await Opening.play(self)
 	_boot_ok()
@@ -877,8 +877,8 @@ func _start_mission(id: String) -> void:
 	_build_markers()
 
 
-func _start_job(at: Vector2) -> void:
-	var j := OddJob.start(self, at)
+func _start_job(at: Vector2, job_id := "") -> void:
+	var j := OddJob.start(self, at, job_id)
 	await j.done
 	Game.mission = null
 	Game.save_game()
@@ -903,7 +903,7 @@ func _place_shops() -> void:
 		if not h3.is_empty():
 			crushers.append([RoadNet.sample(h3[0], h3[1])[0]])
 	job_boxes.clear()
-	for lm2 in ["dalmuir", "clydebank_station", "george_square", "byres_road", "barrowland", "kelvingrove", "central_station", "riverside_museum", "cathedral", "peoples_palace"]:
+	for lm2 in ["dalmuir", "clydebank_station", "george_square", "byres_road", "barrowland", "kelvingrove", "central_station", "riverside_museum", "cathedral", "peoples_palace", "titan_crane", "hydro", "university", "queen_street", "city_chambers", "clyde_arc"]:
 		var b2: Vector2 = map.landmark(lm2)
 		if b2 == Vector2.ZERO:
 			continue

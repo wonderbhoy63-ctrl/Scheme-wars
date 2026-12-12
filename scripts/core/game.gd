@@ -11,7 +11,7 @@ signal player_busted
 signal mission_passed(id: String)
 signal mission_failed(id: String)
 
-const BUILD := 31               # bump with every APK (export_presets.cfg version/code)
+const BUILD := 32               # bump with every APK (export_presets.cfg version/code)
 const SAVE_PATH := "user://save2d.json"
 const SETTINGS_PATH := "user://settings2d.json"
 
@@ -283,7 +283,7 @@ func trace(what: String, tick := false) -> void:
 
 
 func device_info() -> String:
-	return "Scheme Wars 2D v2.5 (build %d) | %s | %s %s | %s" % [BUILD, OS.get_model_name(), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
+	return "Scheme Wars 2D v2.6 (build %d) | %s | %s %s | %s" % [BUILD, OS.get_model_name(), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
 
 
 func _record_tick(dt: float) -> void:

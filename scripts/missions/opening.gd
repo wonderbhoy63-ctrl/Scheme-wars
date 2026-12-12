@@ -36,4 +36,4 @@ static func play(main: Node) -> void:
 	if not Game.flags.get("chapter1_done", false):
 		# Failed somehow (wasted?): don't leave the story stuck.
 		Game.flags["chapter1_done"] = true
-	Game.objective_changed.emit("Free roam. Follow the red arrow tae the ringin' phone box (Byres Road). Yellow phone boxes are Tam's odd jobs.")
+	Game.objective_changed.emit("Free roam. Follow the red arrow tae the ringin' phone box (Byres Road). Yellow phone boxes (and the Jobs app on yer phone) are side jobs.")

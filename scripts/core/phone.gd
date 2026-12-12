@@ -23,7 +23,7 @@ func open_satnav() -> void:
 
 
 func _home() -> void:
-	var apps := ["Sat Nav (pick a place)", "ClydeCabs (call a taxi)", "Scot Trail (trains)", "Purple Bus", "Clydeside Air (flights)"]
+	var apps := ["Sat Nav (pick a place)", "ClydeCabs (call a taxi)", "Scot Trail (trains)", "Purple Bus", "Clydeside Air (flights)", "Side Jobs (%d/%d done)" % [SideJobs.done_count(), SideJobs.JOBS.size()]]
 	var i: int = await Game.hud.menu("MICK'S PHONE\n%s" % Game.clock_text(), apps)
 	match i:
 		0:
@@ -36,6 +36,32 @@ func _home() -> void:
 			await _buses()
 		4:
 			await _flights()
+		5:
+			await _jobs()
+
+
+## Side Jobs app: every errand on offer, ticked when done. Pick wan an' the
+## giver rings ye there an' then.
+func _jobs() -> void:
+	var list: Array = SideJobs.available()
+	list.sort_custom(func(a, b): return int(SideJobs.is_done(a.id)) < int(SideJobs.is_done(b.id)))
+	var labels: Array = []
+	for j in list:
+		labels.append("%s%s (%s, £%d)" % ["[done] " if SideJobs.is_done(j.id) else "", j.title, SideJobs.nice(str(j.giver)), int(j.reward)])
+	var locked := SideJobs.JOBS.size() - list.size()
+	var title := "SIDE JOBS  %d/%d done" % [SideJobs.done_count(), SideJobs.JOBS.size()]
+	if locked > 0:
+		title += "\n%d more unlock as the story goes on" % locked
+	var i: int = await Game.hud.menu(title, labels)
+	if i < 0:
+		return
+	if Game.mission != null:
+		Game.hud.notify("Finish whit ye're daein' first.", 2.5)
+		return
+	if Game.player.riding != null:
+		Game.hud.notify("Get aff first.", 2.0)
+		return
+	Game.main._start_job(Game.player.global_position, str(list[i].id))
 
 
 func _pick_place(title: String) -> Array:

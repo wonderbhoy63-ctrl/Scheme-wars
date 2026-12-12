@@ -722,6 +722,11 @@ func _on_draw() -> void:
 		_draw_pause()
 	if _menu_title != "":
 		_draw_menu()
+	# Phone held upright (mostly iPhone in Safari): ask for sideways.
+	if h > w * 1.1:
+		_ui.draw_rect(Rect2(Vector2(0, h * 0.42), Vector2(w, 130)), Color(0, 0, 0, 0.8))
+		_text(Vector2(0, h * 0.42 + 58), "Turn yer phone sideways, pal", 40, Color(1, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER, w)
+		_text(Vector2(0, h * 0.42 + 104), "The game's built for landscape.", 24, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, w)
 
 
 func _star(c: Vector2, r: float, col: Color) -> void:
