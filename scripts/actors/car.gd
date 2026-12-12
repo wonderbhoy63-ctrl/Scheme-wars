@@ -30,7 +30,7 @@ var exploded := false
 var blamed := false             # Mick's to blame for whatever happens to it
 var in_water := false
 var siren := false
-var ai := ""                    # "", "parked", "traffic", "chase", "police"
+var ai := ""                    # "", "parked", "traffic", "chase", "police", "taxi"
 var player_inside := false
 var driver_look := {}
 var horn_t := 0.0
@@ -120,7 +120,7 @@ func _physics_process(dt: float) -> void:
 	if not _driver_checked:
 		# ai is set just after the car's added, so look on the first frame.
 		_driver_checked = true
-		if ai == "traffic" or ai == "police" or ai == "chase":
+		if ai == "traffic" or ai == "police" or ai == "chase" or ai == "taxi":
 			driver_look = {"jacket": Color(0.2, 0.2, 0.25)}
 	if player_inside:
 		blamed = true
@@ -137,6 +137,13 @@ func _physics_process(dt: float) -> void:
 		_player_input()
 	elif ai in ["traffic", "chase", "police"]:
 		_ai_drive(dt)
+	elif ai == "taxi":
+		if route.is_empty():
+			# Waiting at the kerb for Mick (or for the next job).
+			throttle = clampf(-speed * 0.5, -1.0, 1.0)
+			steer = 0.0
+		else:
+			_ai_drive(dt)
 	else:
 		throttle = 0.0
 		steer = 0.0
@@ -401,7 +408,7 @@ func _blocked_ahead() -> bool:
 		var a := to.dot(fwd)
 		if a > 0.0 and a < reach and absf(to.dot(Vector2(-fwd.y, fwd.x))) < 1.6:
 			return true
-	if ai != "police" and Game.player and not Game.player.car:
+	if ai != "police" and Game.player and not Game.player.car and not Game.player.riding:
 		var tp: Vector2 = Game.player.global_position - global_position
 		var a2 := tp.dot(fwd)
 		if a2 > 0.0 and a2 < reach and absf(tp.dot(Vector2(-fwd.y, fwd.x))) < 1.4:

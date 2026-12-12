@@ -42,7 +42,7 @@ func _ready() -> void:
 
 func _physics_process(_dt: float) -> void:
 	var m = Game.player
-	if m == null or m.dead:
+	if m == null or m.dead or m.riding:
 		return
 	var reach := 3.0 if m.car else 1.3
 	if m.global_position.distance_to(global_position) < reach:

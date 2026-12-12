@@ -8,6 +8,7 @@ const GUN_NAMES := {"fists": "Fists", "pistol": "Pistol", "smg": "Uzi", "shotgun
 const COOL := {"pistol": 0.32, "smg": 0.08, "shotgun": 0.75, "rocket": 1.1, "flamer": 0.07}
 
 var car: Car = null
+var riding: Car = null          # in the back of a taxi
 var weapons := {"fists": 1}     # weapon -> ammo (fists: 1)
 var armour := 0.0
 var _regen := 0.0
@@ -31,6 +32,14 @@ func input_dir() -> Vector2:
 
 
 func _physics_process(dt: float) -> void:
+	if riding:
+		if is_instance_valid(riding):
+			global_position = riding.global_position
+		if Input.is_action_just_pressed("enter"):
+			Game.main.taxi.get_out()
+		elif Input.is_action_just_pressed("taxi"):
+			Game.main.taxi.skip()
+		return
 	if car:
 		global_position = car.global_position
 		if Input.is_action_just_pressed("enter"):
@@ -54,6 +63,8 @@ func _physics_process(dt: float) -> void:
 		next_weapon()
 	if Input.is_action_just_pressed("enter"):
 		try_enter()
+	if Input.is_action_just_pressed("taxi"):
+		Game.main.taxi.hail()
 	_regen += dt
 	if _regen > 1.0:
 		_regen = 0.0
@@ -139,6 +150,10 @@ func try_enter() -> void:
 			bd = d
 			best = cc
 	if best:
+		var tx: TaxiService = Game.main.taxi
+		if best == tx.cab and tx.state != "riding":
+			tx.board()
+			return
 		enter_car(best)
 
 

@@ -14,6 +14,8 @@ const DESPAWN := 160.0
 
 var map: Map2D
 var camera: Camera2D
+var satnav: SatNav
+var taxi: TaxiService
 var hud: HUD
 var home_pos := Vector2.ZERO
 var markers: Array = []         # [mission_id, pos]
@@ -75,6 +77,11 @@ func _ready() -> void:
 	_make_sounds()
 	radio = Radio.new()
 	add_child(radio)
+	satnav = SatNav.new()
+	satnav.process_mode = Node.PROCESS_MODE_ALWAYS    # plans while the map's open
+	add_child(satnav)
+	taxi = TaxiService.new()
+	add_child(taxi)
 	var titan := map.landmark("titan_crane")
 	map.load_around(titan + Vector2(-10, -30))
 	home_pos = map.find_open_spot(map.landmark("dalmuir"), 1.0, 80.0)
@@ -132,13 +139,14 @@ func _physics_process(dt: float) -> void:
 		return
 	# Camera: closer on foot, pulls back with speed in a motor.
 	var want := 15.0
-	if Game.player.car:
-		want = lerpf(11.0, 4.8, clampf(absf(Game.player.car.speed) / 40.0, 0.0, 1.0))
+	var veh: Car = Game.player.car if Game.player.car else Game.player.riding
+	if veh and is_instance_valid(veh):
+		want = lerpf(11.0, 4.8, clampf(absf(veh.speed) / 40.0, 0.0, 1.0))
 	_cam_zoom = lerpf(_cam_zoom, want, clampf(dt * 1.5, 0.0, 1.0))
 	camera.zoom = Vector2(_cam_zoom, _cam_zoom)
 	var lead := Vector2.ZERO
-	if Game.player.car:
-		lead = Game.player.car.velocity * 0.75
+	if veh and is_instance_valid(veh):
+		lead = veh.velocity * 0.75
 	_shake = maxf(0.0, _shake - dt)
 	camera.global_position = p.global_position + lead + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake * 2.0
 	_tick -= dt
@@ -187,7 +195,7 @@ func _populate() -> void:
 	for c in cars:
 		var car := c as Car
 		var d := car.global_position.distance_to(pp)
-		var keep: bool = car.player_inside or Game.mission_actor(car) != "" or (car == Game.player.car)
+		var keep: bool = car.player_inside or Game.mission_actor(car) != "" or (car == Game.player.car) or car.ai == "taxi"
 		if d > DESPAWN and not keep:
 			car.queue_free()
 			continue
@@ -619,6 +627,7 @@ func _update_night() -> void:
 func _draw() -> void:
 	for dc in _decals:
 		draw_circle(dc[0], dc[1], dc[2])
+	_draw_route()
 	for ss in spray_shops:
 		var sp: Vector2 = ss[0]
 		if sp.distance_to(Game.player.global_position) < 120.0:
@@ -702,6 +711,44 @@ func _world_text(p: Vector2, txt: String, sc: float, c: Color) -> void:
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
 
+## The sat nav line painted along the road ahead, GTA-style.
+func _draw_route() -> void:
+	if satnav == null or satnav.route.size() < 2 or Game.settings.get("satnav", true) == false:
+		return
+	var r := satnav.route
+	var pts := PackedVector2Array()
+	pts.append(Game.player.global_position)
+	var acc := 0.0
+	for i in range(satnav.idx, r.size()):
+		if i > satnav.idx:
+			acc += r[i].distance_to(r[i - 1])
+		pts.append(r[i])
+		if acc > 450.0:
+			break
+	if pts.size() < 2:
+		return
+	var pulse := 0.75 + sin(Time.get_ticks_msec() * 0.004) * 0.15
+	draw_polyline(pts, Color(0.05, 0.1, 0.25, 0.45), 2.4)
+	draw_polyline(pts, Color(0.25, 0.65, 1.0, pulse), 1.3)
+	# Chevrons every 12 m so ye can see the way.
+	var step := 0.0
+	for i in range(1, pts.size()):
+		var a := pts[i - 1]
+		var b := pts[i]
+		var seg := a.distance_to(b)
+		if seg < 0.1:
+			continue
+		var d := (b - a) / seg
+		var t := 12.0 - step
+		while t < seg:
+			var c := a + d * t
+			var sd := d.orthogonal()
+			# draw_primitive: nae triangulation (tiny shapes far from 0,0 fail it).
+			draw_primitive(PackedVector2Array([c + d * 0.8, c - d * 0.4 + sd * 0.55, c - d * 0.4 - sd * 0.55]), PackedColorArray([Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.8)]), PackedVector2Array())
+			t += 12.0
+		step = fmod(step + seg, 12.0)
+
+
 # --- Missions ------------------------------------------------------------------------
 func _build_markers() -> void:
 	markers.clear()
@@ -721,13 +768,13 @@ func _process(dt: float) -> void:
 		return
 	for jb in job_boxes:
 		var jp: Vector2 = jb[0]
-		if jb[1] <= 0.0 and Game.player.car == null and Game.player.global_position.distance_to(jp) < 2.0:
+		if jb[1] <= 0.0 and Game.player.car == null and Game.player.riding == null and Game.player.global_position.distance_to(jp) < 2.0:
 			jb[1] = 90.0
 			_start_job(jp)
 			return
 	for m in markers:
 		var mp: Vector2 = m[1]
-		if Game.player.global_position.distance_to(mp) < 2.4 and Game.player.car == null:
+		if Game.player.global_position.distance_to(mp) < 2.4 and Game.player.car == null and Game.player.riding == null:
 			_start_mission(m[0])
 			break
 

@@ -185,7 +185,11 @@ func _layout_buttons() -> void:
 	var bottom := screen.y - 90.0 * s
 	var lh: bool = Game.settings.get("left_handed", false)
 	var m: Mick = Game.player
-	if m and m.car:
+	var tx = Game.main.taxi if Game.main else null
+	if m and m.riding:
+		_buttons.append(["taxi_skip", Vector2(right, bottom - 30.0 * s), r * 1.1, "SKIP £%d" % tx.skip_price(), false])
+		_buttons.append(["enter", Vector2(right - 150.0 * s, bottom + 10.0 * s), r * 0.85, "OOT", false])
+	elif m and m.car:
 		_buttons.append(["gas", Vector2(right, bottom - 40.0 * s), r * 1.15, "GAS", true])
 		_buttons.append(["brake", Vector2(right - 135.0 * s, bottom + 10.0 * s), r, "BRAKE", true])
 		_buttons.append(["handbrake", Vector2(right - 40.0 * s, bottom - 175.0 * s), r * 0.8, "SKID", true])
@@ -205,6 +209,10 @@ func _layout_buttons() -> void:
 			_buttons.append(["shoot", Vector2(right - 165.0 * s, bottom - 110.0 * s), r * 0.85, "SHOOT", true])
 		if m and m.weapons.size() > 1:
 			_buttons.append(["weapon", Vector2(right - 270.0 * s, bottom + 20.0 * s), r * 0.6, "SWAP", false])
+		var tl := "TAXI"
+		if tx and (tx.state == "coming" or tx.state == "waiting"):
+			tl = "CANCEL"
+		_buttons.append(["taxi", Vector2(right - 280.0 * s, bottom - 100.0 * s), r * 0.6, tl, false])
 	_buttons.append(["map", Vector2(screen.x - 50.0 * s, 150.0 * s), 34.0 * s, "MAP", false])
 	_buttons.append(["pause", Vector2(screen.x - 50.0 * s, 230.0 * s), 34.0 * s, "II", false])
 	if _line != "":
@@ -239,6 +247,14 @@ func _touch_down(idx: int, p: Vector2) -> void:
 				asked.emit(i)
 		return
 	if _map_open:
+		var wp := _map_to_world(p)
+		if wp != Vector2.INF and not _map_close_rect().has_point(p) and Game.main and Game.main.satnav:
+			var nav: SatNav = Game.main.satnav
+			if nav.waypoint != Vector2.INF and wp.distance_to(nav.waypoint) < 60.0:
+				nav.clear_waypoint()
+			else:
+				nav.set_waypoint(wp)
+			return      # stay open so ye can see the route
 		_map_open = false
 		get_tree().paused = false
 		return
@@ -256,6 +272,8 @@ func _touch_down(idx: int, p: Vector2) -> void:
 				get_tree().paused = true
 			elif a == "skip":
 				_line_t = 0.0
+			elif a == "taxi_skip":
+				Game.main.taxi.skip()
 			else:
 				Input.action_press(a)
 				_held[idx] = a
@@ -300,11 +318,11 @@ func _apply_stick() -> void:
 
 
 # --- Pause menu -----------------------------------------------------------------
-const PAUSE_ITEMS := ["Resume", "Swearing: %s", "Blood: %s", "Driving: %s", "Buttons: %s", "Left-handed: %s", "Fault log", "Quit"]
+const PAUSE_ITEMS := ["Resume", "Swearing: %s", "Blood: %s", "Driving: %s", "Buttons: %s", "Left-handed: %s", "Sat nav: %s", "Fault log", "Quit"]
 
 func _pause_rect(i: int) -> Rect2:
 	var w := 460.0
-	return Rect2(screen.x * 0.5 - w * 0.5, 110.0 + i * 64.0, w, 54.0)
+	return Rect2(screen.x * 0.5 - w * 0.5, 100.0 + i * 62.0, w, 52.0)
 
 
 func _pause_label(i: int) -> String:
@@ -320,6 +338,8 @@ func _pause_label(i: int) -> String:
 			return s % ("Big" if float(Game.settings.button_scale) > 1.05 else "Normal")
 		5:
 			return s % ("ON" if Game.settings.left_handed else "OFF")
+		6:
+			return s % ("ON" if Game.settings.get("satnav", true) else "OFF")
 	return s
 
 
@@ -344,8 +364,10 @@ func _pause_tap(p: Vector2) -> void:
 				5:
 					Game.settings.left_handed = not Game.settings.left_handed
 				6:
-					_showing_faults = true
+					Game.settings.satnav = not Game.settings.get("satnav", true)
 				7:
+					_showing_faults = true
+				8:
 					get_tree().quit()
 			Game.save_settings()
 
@@ -474,6 +496,8 @@ func _on_draw() -> void:
 	if _objective != "":
 		_ui.draw_multiline_string_outline(font, Vector2(w * 0.2, 46), _objective, HORIZONTAL_ALIGNMENT_CENTER, w * 0.5, 22, 2, 6, Color(0, 0, 0, 0.85))
 		_ui.draw_multiline_string(font, Vector2(w * 0.2, 46), _objective, HORIZONTAL_ALIGNMENT_CENTER, w * 0.5, 22, 2, Color(1, 1, 0.75))
+	_draw_satnav()
+	_draw_minimap()
 	# Pointer to mission targets off screen.
 	_draw_arrows()
 	# Subtitles.
@@ -525,6 +549,85 @@ func _star(c: Vector2, r: float, col: Color) -> void:
 		var a := -PI * 0.5 + i * PI / 5.0
 		pts.append(c + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * 0.45))
 	_ui.draw_colored_polygon(pts, col)
+
+
+func _draw_satnav() -> void:
+	if Game.main == null or Game.main.satnav == null or Game.settings.get("satnav", true) == false:
+		return
+	var nav: SatNav = Game.main.satnav
+	if nav.text == "":
+		return
+	var w := screen.x
+	var r := Rect2(w * 0.5 - 210, 96, 420, 50)
+	_ui.draw_rect(r, Color(0.03, 0.08, 0.18, 0.85))
+	_ui.draw_rect(Rect2(r.position, Vector2(54, r.size.y)), Color(0.15, 0.45, 0.85))
+	# Turn arrow icon.
+	var c := r.position + Vector2(27, 25)
+	var col := Color.WHITE
+	match nav.turn:
+		-1:
+			_ui.draw_polyline(PackedVector2Array([c + Vector2(6, 16), c + Vector2(6, -4), c + Vector2(-10, -4)]), col, 5.0)
+			_ui.draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -4), c + Vector2(-8, -12), c + Vector2(-8, 4)]), col)
+		1:
+			_ui.draw_polyline(PackedVector2Array([c + Vector2(-6, 16), c + Vector2(-6, -4), c + Vector2(10, -4)]), col, 5.0)
+			_ui.draw_colored_polygon(PackedVector2Array([c + Vector2(16, -4), c + Vector2(8, -12), c + Vector2(8, 4)]), col)
+		2:
+			_ui.draw_circle(c, 9, col)
+			_ui.draw_circle(c, 4, Color(0.15, 0.45, 0.85))
+		_:
+			_ui.draw_line(c + Vector2(0, 16), c + Vector2(0, -6), col, 5.0)
+			_ui.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -16), c + Vector2(-9, -6), c + Vector2(9, -6)]), col)
+	_text(r.position + Vector2(64, 24), nav.text, 22, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 300, false)
+	var sub := nav.label
+	if nav.dist_left > 0.0:
+		sub += "  ·  " + SatNav._metres(nav.dist_left) + " tae go"
+	_text(r.position + Vector2(64, 44), sub, 15, Color(0.7, 0.85, 1.0), HORIZONTAL_ALIGNMENT_LEFT, 300, false)
+
+
+## Wee north-up map in the corner with the route on it.
+func _draw_minimap() -> void:
+	var m = Game.player
+	if _map_tex == null or Game.map == null or m == null:
+		return
+	var w := screen.x
+	var sz := 190.0
+	var r := Rect2(w - 330, 160, sz, sz)
+	var span := 520.0      # metres across
+	var veh: Car = m.car if m.car else m.riding
+	if veh and is_instance_valid(veh):
+		span = lerpf(520.0, 900.0, clampf(absf(veh.speed) / 35.0, 0.0, 1.0))
+	var b: Array = Game.map.index.bounds
+	var wr := Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
+	var tsz := _map_tex.get_size()
+	var pp: Vector2 = m.global_position
+	var src_w := Rect2(pp - Vector2(span, span) * 0.5, Vector2(span, span))
+	var scale := tsz / wr.size
+	var src := Rect2((src_w.position - wr.position) * scale, src_w.size * scale)
+	_ui.draw_rect(r.grow(4), Color(0, 0, 0, 0.7))
+	_ui.draw_texture_rect_region(_map_tex, r, src)
+	var k := sz / span
+	var to_mm := func(p: Vector2) -> Vector2: return r.position + (p - src_w.position) * k
+	var nav: SatNav = Game.main.satnav if Game.main else null
+	if nav and nav.route.size() > 1:
+		var rp := PackedVector2Array()
+		for i in range(nav.idx, nav.route.size()):
+			var q: Vector2 = to_mm.call(nav.route[i])
+			rp.append(q.clamp(r.position, r.end))
+			if not r.grow(sz).has_point(q):
+				break
+		if rp.size() > 1:
+			_ui.draw_polyline(rp, Color(0.25, 0.65, 1.0), 4.0)
+	# Target dot (pinned to the edge if it's off the wee map).
+	if nav and nav.target != Vector2.INF:
+		var tq: Vector2 = to_mm.call(nav.target)
+		_ui.draw_circle(tq.clamp(r.position + Vector2(6, 6), r.end - Vector2(6, 6)), 7, Color(0.95, 0.2, 0.2))
+	# Mick, pointing the way he's facing.
+	var mc: Vector2 = to_mm.call(pp)
+	var fa: float = veh.rotation if veh and is_instance_valid(veh) else float(m.facing)
+	var fd := Vector2.from_angle(fa)
+	_ui.draw_colored_polygon(PackedVector2Array([mc + fd * 9.0, mc - fd * 6.0 + fd.orthogonal() * 6.0, mc - fd * 6.0 - fd.orthogonal() * 6.0]), Color.WHITE)
+	_ui.draw_rect(r, Color(1, 1, 1, 0.5), false, 2.0)
+	_text(r.position + Vector2(0, sz + 22), "N ↑", 16, Color(0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_LEFT, -1)
 
 
 func _draw_mick_arrow() -> void:
@@ -585,6 +688,24 @@ func _draw_arrows() -> void:
 		_text(edge - dir * 30.0 + Vector2(-40, 6), "%d m" % dist, 18, mk[1], HORIZONTAL_ALIGNMENT_CENTER, 80)
 
 
+func _map_close_rect() -> Rect2:
+	return Rect2(screen.x - 190, 8, 170, 54)
+
+
+## Screen point on the big map -> world point (INF if off the map).
+func _map_to_world(p: Vector2) -> Vector2:
+	if _map_tex == null or Game.map == null:
+		return Vector2.INF
+	var b: Array = Game.map.index.bounds
+	var wr := Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
+	var fit := minf((screen.x - 80) / wr.size.x, (screen.y - 120) / wr.size.y)
+	var size := wr.size * fit
+	var org := Vector2((screen.x - size.x) * 0.5, 70)
+	if not Rect2(org, size).has_point(p):
+		return Vector2.INF
+	return wr.position + (p - org) / fit
+
+
 func _draw_map() -> void:
 	_ui.draw_rect(Rect2(Vector2.ZERO, screen), Color(0.04, 0.05, 0.07, 0.96))
 	if _map_tex == null or Game.map == null:
@@ -616,11 +737,26 @@ func _draw_map() -> void:
 		_ui.draw_circle(to_screen.call(mm[0]), 8, mm[1])
 	if Game.main:
 		_ui.draw_circle(to_screen.call(Game.main.home_pos), 8, Color(1, 0.8, 0.2))
+		var nav: SatNav = Game.main.satnav
+		if nav and nav.route.size() > 1:
+			var rp := PackedVector2Array()
+			for i in range(nav.idx, nav.route.size(), 2):
+				rp.append(to_screen.call(nav.route[i]))
+			rp.append(to_screen.call(nav.route[nav.route.size() - 1]))
+			if rp.size() > 1:
+				_ui.draw_polyline(rp, Color(0.25, 0.65, 1.0), 4.0)
+		if nav and nav.waypoint != Vector2.INF:
+			var wsp: Vector2 = to_screen.call(nav.waypoint)
+			_ui.draw_line(wsp, wsp + Vector2(0, -26), Color.WHITE, 3.0)
+			_ui.draw_colored_polygon(PackedVector2Array([wsp + Vector2(0, -26), wsp + Vector2(18, -20), wsp + Vector2(0, -14)]), Color(0.25, 0.65, 1.0))
 	if Game.player:
 		var pp: Vector2 = to_screen.call(Game.player.global_position)
 		_ui.draw_circle(pp, 10, Color.WHITE)
 		_ui.draw_circle(pp, 6, Color(0.9, 0.1, 0.1))
-	_text(Vector2(0, 46), "GLESGA (tap tae close)   Red M: story   Yellow: Tam's jobs   Blue S: spray   C: crusher", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, screen.x)
+	_text(Vector2(20, 44), "Tap tae drop a sat-nav pin (tap it again tae clear)   Red M: story   Yellow: Tam's jobs   S: spray   C: crusher", 19, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, screen.x - 230)
+	var cr := _map_close_rect()
+	_ui.draw_rect(cr, Color(0.6, 0.1, 0.1, 0.95))
+	_text(cr.position + Vector2(0, 37), "CLOSE", 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, cr.size.x)
 
 
 func _draw_pause() -> void:
@@ -657,5 +793,9 @@ func _draw_fault() -> void:
 func _notification(what: int) -> void:
 	# Phone back button opens the pause menu instead of quitting.
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _loading:
+		if _map_open:
+			_map_open = false
+			get_tree().paused = false
+			return
 		_paused = true
 		get_tree().paused = true
