@@ -10,6 +10,7 @@ const TYPES := {
 	"sports": {"size": Vector2(4.3, 1.8), "top": 54.0, "accel": 27.0, "turn": 3.5, "hp": 80.0, "colors": [Color(0.95, 0.75, 0.05), Color(0.85, 0.1, 0.1), Color(0.1, 0.6, 0.85)]},
 	"cab": {"size": Vector2(4.5, 1.9), "top": 36.0, "accel": 15.0, "turn": 3.1, "hp": 130.0, "colors": [Color(0.06, 0.06, 0.07)]},
 	"van": {"size": Vector2(5.2, 2.05), "top": 31.0, "accel": 12.0, "turn": 2.6, "hp": 140.0, "colors": [Color(0.92, 0.92, 0.92), Color(0.85, 0.85, 0.4), Color(0.25, 0.3, 0.45)]},
+	"icecream": {"size": Vector2(5.0, 2.05), "top": 26.0, "accel": 10.0, "turn": 2.6, "hp": 120.0, "colors": [Color(0.97, 0.95, 0.9)]},
 	"bus": {"size": Vector2(11.0, 2.55), "top": 24.0, "accel": 7.0, "turn": 1.5, "hp": 260.0, "colors": [Color(0.5, 0.2, 0.6)]},
 	"police": {"size": Vector2(4.6, 1.85), "top": 46.0, "accel": 21.0, "turn": 3.2, "hp": 140.0, "colors": [Color(0.95, 0.95, 0.97)]},
 }
@@ -164,8 +165,8 @@ func _player_input() -> void:
 				if absf(ang) > 1.3 and speed > 18.0:
 					handbrake = true      # yank it roond
 	if Input.is_action_just_pressed("horn"):
-		horn_t = 0.4
-		Game.main.sfx("horn")
+		horn_t = 0.4 if kind != "icecream" else 1.6
+		Game.main.sfx("chime" if kind == "icecream" else "horn")
 
 
 func _drive(dt: float) -> void:
@@ -258,6 +259,8 @@ func explode() -> void:
 	Game.main.explode(global_position, 7.0, self if blamed else null)
 	if blamed and not player_inside:
 		Game.award(100, global_position, "BOOM")
+		if kind == "police":
+			Game.award(300, global_position + Vector2(0, -2), "POLIS MOTOR!")
 
 
 ## Knock down anyone on foot in our way when moving.
@@ -441,6 +444,14 @@ func _draw() -> void:
 			draw_rect(Rect2(-L * 0.5 + 1.0 + k * 1.6, -W * 0.5 + 0.15, 1.2, 0.18), Color(0.15, 0.2, 0.25))
 			draw_rect(Rect2(-L * 0.5 + 1.0 + k * 1.6, W * 0.5 - 0.33, 1.2, 0.18), Color(0.15, 0.2, 0.25))
 		draw_rect(Rect2(L * 0.5 - 0.5, -W * 0.5 + 0.25, 0.35, W - 0.5), Color(0.15, 0.2, 0.25))
+	elif kind == "icecream":
+		draw_rect(Rect2(L * 0.5 - 1.5, -W * 0.5 + 0.15, 0.5, W - 0.3), Color(0.15, 0.2, 0.25))
+		draw_rect(Rect2(-L * 0.5 + 0.2, -W * 0.5, L - 1.8, 0.3), Color(0.95, 0.45, 0.65))
+		draw_rect(Rect2(-L * 0.5 + 0.2, W * 0.5 - 0.3, L - 1.8, 0.3), Color(0.95, 0.45, 0.65))
+		# The big cone on the roof.
+		draw_colored_polygon(PackedVector2Array([Vector2(-1.4, 0), Vector2(0.2, -0.45), Vector2(0.2, 0.45)]), Color(0.85, 0.65, 0.35))
+		draw_circle(Vector2(0.35, 0), 0.5, Color(1, 0.97, 0.9))
+		draw_circle(Vector2(0.55, 0.1), 0.15, Color(0.8, 0.1, 0.15))
 	elif kind == "van":
 		draw_rect(Rect2(L * 0.5 - 1.6, -W * 0.5 + 0.15, 0.55, W - 0.3), Color(0.15, 0.2, 0.25))
 		draw_rect(Rect2(-L * 0.5 + 0.3, -W * 0.5 + 0.2, L - 2.0, W - 0.4), body.darkened(0.05))

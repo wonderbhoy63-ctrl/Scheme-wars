@@ -61,6 +61,8 @@ func _process(dt: float) -> void:
 	_notice_t -= dt
 	_toast_t -= dt
 	_big_t -= dt
+	_pager_t -= dt
+	_radio_t -= dt
 	for pu in _popups:
 		pu[2] -= dt
 	_popups = _popups.filter(func(pu): return pu[2] > 0.0)
@@ -129,6 +131,26 @@ func big_showing() -> bool:
 	return _big_t > 0.0 and (_big == "LIFTED" or _big == "WASTED")
 
 
+## The pager: a wee green screen at the top that bleeps wi' messages.
+func pager(text: String, secs := 6.0) -> void:
+	_pager = Game.clean(text)
+	_pager_t = secs
+	if Game.main:
+		Game.main.sfx("blip")
+
+
+## Words fae the car radio (station names, DJ patter, adverts).
+func radio_caption(text: String, secs := 4.5) -> void:
+	_radio = Game.clean(text)
+	_radio_t = secs
+
+
+var _radio := ""
+var _radio_t := 0.0
+var _pager := ""
+var _pager_t := 0.0
+
+
 func stick_active() -> bool:
 	return _stick_id >= 0
 
@@ -169,6 +191,7 @@ func _layout_buttons() -> void:
 		_buttons.append(["handbrake", Vector2(right - 40.0 * s, bottom - 175.0 * s), r * 0.8, "SKID", true])
 		_buttons.append(["enter", Vector2(right - 165.0 * s, bottom - 125.0 * s), r * 0.75, "OOT", false])
 		_buttons.append(["horn", Vector2(right - 250.0 * s, bottom + 20.0 * s), r * 0.6, "HORN", false])
+		_buttons.append(["radio", Vector2(right - 270.0 * s, bottom - 95.0 * s), r * 0.55, "RADIO", false])
 	else:
 		_buttons.append(["punch", Vector2(right, bottom - 30.0 * s), r * 1.1, "PUNCH", false])
 		_buttons.append(["enter", Vector2(right - 140.0 * s, bottom + 10.0 * s), r * 0.85, "MOTOR", false])
@@ -400,6 +423,26 @@ func _on_draw() -> void:
 	_text(Vector2(w - 200, 146), "x%d" % Game.multiplier, 30, Color(1, 0.85, 0.2))
 	if Game.frenzy_t > 0.0:
 		_text(Vector2(0, 150), "RAMMY!  %d / %d   %d s" % [Game.frenzy_count, Game.frenzy_goal, int(Game.frenzy_t)], 34, Color(1, 0.25, 0.2), HORIZONTAL_ALIGNMENT_CENTER, w)
+	# Pager.
+	if _pager_t > 0.0:
+		var pw := minf(w * 0.36, 460.0)
+		var pr := Rect2(24, 196, pw, 40)
+		_ui.draw_rect(pr.grow(4), Color(0.1, 0.1, 0.1, 0.9))
+		_ui.draw_rect(pr, Color(0.55, 0.68, 0.35))
+		var scroll := _pager
+		if font.get_string_size(_pager, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x > pw - 20:
+			var shift := int((6.0 - _pager_t) * 9.0) % maxi(1, _pager.length())
+			scroll = (_pager + "     " + _pager).substr(shift, 40)
+		_ui.draw_string(font, pr.position + Vector2(10, 28), scroll, HORIZONTAL_ALIGNMENT_LEFT, pw - 20, 20, Color(0.08, 0.12, 0.05))
+	# Car radio caption, bottom left like a stereo display.
+	if _radio_t > 0.0 and Game.player and Game.player.car:
+		var rw := minf(w * 0.42, 560.0)
+		var rr := Rect2(24, h - 150, rw, 54)
+		_ui.draw_rect(rr, Color(0.03, 0.05, 0.1, 0.75))
+		_ui.draw_rect(Rect2(rr.position, Vector2(6, rr.size.y)), Color(0.2, 0.8, 1.0))
+		_ui.draw_multiline_string(font, rr.position + Vector2(16, 22), _radio, HORIZONTAL_ALIGNMENT_LEFT, rw - 26, 18, 2, Color(0.75, 0.95, 1.0))
+	# The big arrow round Mick, pointing at where ye're meant tae go.
+	_draw_mick_arrow()
 	# Floating cash popups.
 	var ct := _ui.get_viewport().get_canvas_transform()
 	for pu in _popups:
@@ -448,7 +491,7 @@ func _on_draw() -> void:
 		for i in lines.size():
 			_text(Vector2(0, y + i * 56), lines[i], 48 if i == 0 else 34, Color(1, 0.85, 0.3) if i == 0 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, w)
 	if _toast_t > 0.0:
-		_text(Vector2(0, h * 0.2), _toast, 26, Color(0.85, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, w)
+		_text(Vector2(w * 0.22, h * 0.26), _toast, 24, Color(0.85, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, w * 0.56)
 	# Buttons and stick.
 	for b in _buttons:
 		var pressed: bool = InputMap.has_action(b[0]) and Input.is_action_pressed(b[0])
@@ -482,6 +525,31 @@ func _star(c: Vector2, r: float, col: Color) -> void:
 		var a := -PI * 0.5 + i * PI / 5.0
 		pts.append(c + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * 0.45))
 	_ui.draw_colored_polygon(pts, col)
+
+
+func _draw_mick_arrow() -> void:
+	var m = Game.player
+	if m == null or m.dead:
+		return
+	var tgt := Vector2.INF
+	var colr := Color(1.0, 0.85, 0.15)
+	if not _mission_marks.is_empty():
+		tgt = _mission_marks[0][0]
+		colr = _mission_marks[0][1]
+	if tgt == Vector2.INF:
+		return
+	var ct := _ui.get_viewport().get_canvas_transform()
+	var mp: Vector2 = ct * (m.global_position as Vector2)
+	var dir: Vector2 = (tgt - m.global_position).normalized()
+	if (tgt - m.global_position).length() < 6.0:
+		return
+	var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.008) * 0.12
+	var c := mp + dir * 70.0 * pulse
+	var side := dir.orthogonal()
+	var pts := PackedVector2Array([c + dir * 24.0, c - dir * 6.0 + side * 16.0, c - dir * 6.0 - side * 16.0])
+	_ui.draw_colored_polygon(pts, Color(0, 0, 0, 0.5))
+	var pts2 := PackedVector2Array([c + dir * 20.0, c - dir * 3.0 + side * 12.0, c - dir * 3.0 - side * 12.0])
+	_ui.draw_colored_polygon(pts2, colr)
 
 
 func _draw_arrows() -> void:
@@ -532,6 +600,10 @@ func _draw_map() -> void:
 		for jb in Game.main.job_boxes:
 			var jsp: Vector2 = to_screen.call(jb[0])
 			_ui.draw_rect(Rect2(jsp - Vector2(6, 6), Vector2(12, 12)), Color(0.95, 0.75, 0.1))
+		for cr in Game.main.crushers:
+			var csp: Vector2 = to_screen.call(cr[0])
+			_ui.draw_circle(csp, 8, Color(0.9, 0.75, 0.1))
+			_text(csp + Vector2(-10, 6), "C", 15, Color.BLACK, HORIZONTAL_ALIGNMENT_CENTER, 20, false)
 		for ss in Game.main.spray_shops:
 			var ssp: Vector2 = to_screen.call(ss[0])
 			_ui.draw_circle(ssp, 8, Color(0.2, 0.8, 1.0))
@@ -548,7 +620,7 @@ func _draw_map() -> void:
 		var pp: Vector2 = to_screen.call(Game.player.global_position)
 		_ui.draw_circle(pp, 10, Color.WHITE)
 		_ui.draw_circle(pp, 6, Color(0.9, 0.1, 0.1))
-	_text(Vector2(0, 46), "GLESGA (tap tae close)   Red M: story   Yellow: Tam's jobs   Blue S: Spray Ya Bass   Circle: hame", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, screen.x)
+	_text(Vector2(0, 46), "GLESGA (tap tae close)   Red M: story   Yellow: Tam's jobs   Blue S: spray   C: crusher", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, screen.x)
 
 
 func _draw_pause() -> void:

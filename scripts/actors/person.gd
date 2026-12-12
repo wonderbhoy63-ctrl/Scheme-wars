@@ -174,6 +174,14 @@ func _draw() -> void:
 		var wc := Color(0.1, 0.1, 0.1) if weapon in ["pistol", "shotgun", "smg"] else (Color(0.55, 0.38, 0.2) if weapon == "bat" else Color(0.8, 0.8, 0.85))
 		var wl := 0.6 if weapon == "bat" else 0.32
 		draw_line(Vector2(swing + 0.05, sw), Vector2(swing + 0.05 + wl, sw), wc, 0.07)
+	# A kilt, swishin' aboot.
+	if look.has("kilt"):
+		var kc: Color = look.kilt
+		draw_set_transform(Vector2.ZERO, facing, Vector2(0.75, 1.05) * build)
+		draw_circle(Vector2(-0.05, 0), 0.34, kc)
+		draw_line(Vector2(-0.3, -0.12), Vector2(0.2, -0.12), kc.darkened(0.4), 0.04)
+		draw_line(Vector2(-0.3, 0.12), Vector2(0.2, 0.12), kc.darkened(0.4), 0.04)
+		draw_line(Vector2(-0.12, -0.3), Vector2(-0.12, 0.3), Color(0.9, 0.85, 0.3, 0.6), 0.03)
 	# Shoulders / body.
 	draw_set_transform(Vector2.ZERO, facing, Vector2(0.62, 1.0) * build)
 	draw_circle(Vector2.ZERO, 0.3, jacket)
@@ -193,6 +201,9 @@ func _draw() -> void:
 		draw_circle(Vector2(-0.03, 0), 0.13 if style == "short" else 0.15, hair)
 		if style in ["long", "fringe"] or look.get("female", false):
 			draw_rect(Rect2(-0.2, -0.13, 0.17, 0.26), hair)
+	if look.get("veil", false):
+		draw_rect(Rect2(-0.42, -0.2, 0.42, 0.4), Color(1, 1, 1, 0.85))
+		draw_circle(Vector2(-0.02, 0), 0.12, Color(1, 0.75, 0.85))
 	if look.get("beard", false):
 		draw_arc(Vector2(0.03, 0), 0.12, -1.1, 1.1, 8, col("beard_col", Color(0.32, 0.2, 0.12)), 0.08)
 	if look.get("glasses", false):

@@ -35,6 +35,14 @@ var _ring_t := 0.0
 var _engine: AudioStreamPlayer
 var _siren: AudioStreamPlayer
 var _cop_foot_t := 0.0
+var radio: Radio
+var crushers: Array = []        # [pos]
+var _crush_fx: Array = []       # [pos, rot, size, paint, life]
+var _roadblock_t := 20.0
+var _stag_t := 60.0
+var _stags: Array = []
+var _stag_hit_t := -1.0
+var _page_t := 90.0
 
 
 func _ready() -> void:
@@ -65,6 +73,8 @@ func _ready() -> void:
 	_night_layer = CanvasModulate.new()
 	add_child(_night_layer)
 	_make_sounds()
+	radio = Radio.new()
+	add_child(radio)
 	var titan := map.landmark("titan_crane")
 	map.load_around(titan + Vector2(-10, -30))
 	home_pos = map.find_open_spot(map.landmark("dalmuir"), 1.0, 80.0)
@@ -227,7 +237,7 @@ func _spawn_traffic(pp: Vector2) -> void:
 	if at.distance_to(pp) < SPAWN_MIN * 0.8 or _car_near(at, 7.0):
 		return
 	var t: Vector2 = RoadNet.sample(e, hit[1])[1] * dir
-	var kinds := ["hatchback", "hatchback", "hatchback", "saloon", "saloon", "cab", "van", "bus", "sports"]
+	var kinds := ["hatchback", "hatchback", "hatchback", "saloon", "saloon", "cab", "van", "bus", "sports", "hatchback", "saloon", "icecream"]
 	var c := spawn_car(kinds[Game.rng.randi() % kinds.size()], at, t.angle())
 	c.ai = "traffic"
 	c.cruise = Game.rng.randf_range(9.0, 13.0)
@@ -615,6 +625,32 @@ func _draw() -> void:
 			draw_rect(Rect2(sp - Vector2(5, 5), Vector2(10, 10)), Color(0.15, 0.6, 0.85, 0.25))
 			draw_rect(Rect2(sp - Vector2(5, 5), Vector2(10, 10)), Color(0.2, 0.8, 1.0, 0.8), false, 0.25)
 			_world_text(sp + Vector2(0, -6.2), "SPRAY YA BASS", 0.05, Color(0.5, 0.95, 1.0))
+	for cr in crushers:
+		var cp: Vector2 = cr[0]
+		if cp.distance_to(Game.player.global_position) < 120.0:
+			draw_rect(Rect2(cp - Vector2(5, 5), Vector2(10, 10)), Color(0.5, 0.45, 0.1, 0.3))
+			for k in 5:
+				draw_line(cp + Vector2(-5 + k * 2.5, -5), cp + Vector2(-5 + k * 2.5 + 2.5, 5), Color(0.9, 0.75, 0.1, 0.7), 0.25)
+			_world_text(cp + Vector2(0, -6.2), "SCRAPPY'S CRUSHER", 0.05, Color(1, 0.85, 0.3))
+	for fx in _crush_fx:
+		var k2: float = clampf(1.0 - (fx[4] - 1.0), 0.0, 1.0)
+		var sz: Vector2 = (fx[2] as Vector2).lerp(Vector2(1.2, 1.2), k2)
+		draw_set_transform(fx[0], fx[1], Vector2.ONE)
+		draw_rect(Rect2(-sz * 0.5, sz), (fx[3] as Color).darkened(0.3 * k2))
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	for cr in crushers:
+		var cp: Vector2 = cr[0]
+		if cp.distance_to(Game.player.global_position) < 120.0:
+			draw_rect(Rect2(cp - Vector2(5, 5), Vector2(10, 10)), Color(0.5, 0.45, 0.1, 0.3))
+			for k in 5:
+				draw_line(cp + Vector2(-5 + k * 2.5, -5), cp + Vector2(-5 + k * 2.5 + 2.5, 5), Color(0.9, 0.75, 0.1, 0.7), 0.25)
+			_world_text(cp + Vector2(0, -6.2), "SCRAPPY'S CRUSHER", 0.05, Color(1, 0.85, 0.3))
+	for fx in _crush_fx:
+		var k2: float = clampf(1.0 - (fx[4] - 1.0), 0.0, 1.0)
+		var sz: Vector2 = (fx[2] as Vector2).lerp(Vector2(1.2, 1.2), k2)
+		draw_set_transform(fx[0], fx[1], Vector2.ONE)
+		draw_rect(Rect2(-sz * 0.5, sz), (fx[3] as Color).darkened(0.3 * k2))
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 	for fl in _flames:
 		var life: float = fl[2]
 		draw_circle(fl[0], 0.3 + (0.55 - life) * 1.6, Color(1.0, 0.35 + life, 0.05, life * 1.4))
@@ -723,6 +759,14 @@ func _place_shops() -> void:
 		var hit := RoadNet.nearest(base + lm[1], 60.0)
 		if not hit.is_empty():
 			spray_shops.append([RoadNet.sample(hit[0], hit[1])[0], lm[0]])
+	crushers.clear()
+	for lm3 in [["riverside_museum", Vector2(60, 160)], ["clydebank_station", Vector2(-90, 120)], ["barrowland", Vector2(120, 110)]]:
+		var b3: Vector2 = map.landmark(lm3[0])
+		if b3 == Vector2.ZERO:
+			continue
+		var h3 := RoadNet.nearest(b3 + lm3[1], 80.0)
+		if not h3.is_empty():
+			crushers.append([RoadNet.sample(h3[0], h3[1])[0]])
 	job_boxes.clear()
 	for lm2 in ["dalmuir", "clydebank_station", "george_square", "byres_road", "barrowland", "kelvingrove", "central_station", "riverside_museum", "cathedral", "peoples_palace"]:
 		var b2: Vector2 = map.landmark(lm2)
@@ -768,6 +812,13 @@ func _arcade(dt: float) -> void:
 					hud.big("FRESH PAINT", Color(0.4, 0.9, 1))
 					hud.notify("SPRAY YA BASS: 'New colour, new plates, nae questions. Five hunner.'", 3.5)
 	_spray_cool = maxf(0.0, _spray_cool - dt)
+	_crusher(dt)
+	_roadblocks(dt)
+	_stag_do(dt)
+	_page_t -= dt
+	if _page_t <= 0.0:
+		_page_t = Game.rng.randf_range(120.0, 220.0)
+		hud.pager(PAGES[Game.rng.randi() % PAGES.size()], 6.0)
 	# Ringing phones nearby.
 	_ring_t -= dt
 	if _ring_t <= 0.0:
@@ -802,6 +853,122 @@ func _arcade(dt: float) -> void:
 
 var _spray_cool := 0.0
 
+const PAGES := [
+	"MAW: get milk n a loaf. n dinnae get lifted x",
+	"AMY: u still alive? x",
+	"TAM: got work for ye. yella phone box.",
+	"THOMAS: Michael, your bins are out on the wrong day.",
+	"MAW: yer da's chair is still yer da's chair. dinnae sit in it",
+	"SCRAPPY: crusher's open. cash for motors. nae questions",
+	"UNKNOWN: Is this Mick? Ye left yer jaicket in the Clutha",
+	"AMY: the cat's been sick in yer trainer. sorry. no really",
+]
+const CRUSH_PRICE := {"hatchback": 150, "saloon": 250, "sports": 600, "cab": 300, "van": 300, "bus": 500, "police": 800, "icecream": 400}
+
+
+## Scrappy's Crusher: drive a motor in, get oot, and it's a wee cube. Cash.
+func _crusher(dt: float) -> void:
+	for fx in _crush_fx:
+		fx[4] -= dt
+	_crush_fx = _crush_fx.filter(func(fx): return fx[4] > 0.0)
+	var m: Mick = Game.player
+	if m.car == null or m.car.wrecked or Game.mission_actor(m.car) != "":
+		return
+	for cr in crushers:
+		if m.car.global_position.distance_to(cr[0]) < 5.0 and absf(m.car.speed) < 3.0:
+			var c: Car = m.car
+			m.exit_car(true)
+			m.global_position = map.find_open_spot(cr[0] + Vector2(7, 0), 0.5, 12.0)
+			var price: int = CRUSH_PRICE.get(c.kind, 150)
+			_crush_fx.append([c.global_position, c.rotation, c.size, c.paint, 2.0])
+			c.queue_free()
+			sfx("crunch")
+			Game.award(price, cr[0], "CRUSHED")
+			hud.notify("SCRAPPY: 'Lovely. Ah never saw it. Ah never saw YOU.'", 3.0)
+			return
+
+
+## At 3 stars an' up, the polis park motors across the road ahead o' ye.
+func _roadblocks(dt: float) -> void:
+	_roadblock_t -= dt
+	var m: Mick = Game.player
+	if _roadblock_t > 0.0:
+		return
+	_roadblock_t = 25.0
+	if Game.wanted_level < 3 or m.car == null or absf(m.car.speed) < 8.0:
+		return
+	var ahead: Vector2 = m.car.global_position + m.car.velocity.normalized() * 130.0
+	var hit := RoadNet.nearest(ahead, 40.0)
+	if hit.is_empty():
+		return
+	var smp: Array = RoadNet.sample(hit[0], hit[1])
+	var at: Vector2 = smp[0]
+	var tan: Vector2 = smp[1]
+	if _car_near(at, 8.0):
+		return
+	for k in [-1, 1]:
+		var c := spawn_car("police", at + tan.orthogonal() * 2.3 * k + tan * k * 0.8, tan.angle() + PI * 0.5)
+		c.ai = "parked"
+		c.siren = true
+		var cop := NPC.new()
+		cop.setup("police")
+		cop.state = "arrest"
+		cop.weapon = "pistol"
+		add_actor(cop, map.find_open_spot(at - tan * 6.0 + tan.orthogonal() * 3.0 * k, 0.4, 8.0))
+	hud.pager("POLIS SCANNER: roadblock set up ahead. Suspect in a %s." % m.car.kind)
+
+
+## A stag do in kilts, roamin' the toon. Knock the lot doon quick for a bonus.
+func _stag_do(dt: float) -> void:
+	_stags = _stags.filter(func(n): return is_instance_valid(n))
+	var m: Mick = Game.player
+	if _stags.is_empty():
+		_stag_t -= dt
+		if _stag_t <= 0.0 and Game.mission == null:
+			_stag_t = Game.rng.randf_range(90.0, 160.0)
+			var hit := RoadNet.nearest(_ring_point(m.global_position), 40.0, false)
+			if hit.is_empty():
+				return
+			var at := RoadNet.pavement_point(hit[0], hit[1], 1)
+			if map.is_water(at) or map.in_building(at):
+				return
+			var lead: NPC = null
+			for i in 7:
+				var n := NPC.new()
+				n.setup("stag")
+				if i == 0:
+					n.look["veil"] = true
+					n.look["kilt"] = Color(0.1, 0.35, 0.2)
+				add_actor(n, map.find_open_spot(at + Vector2(-1.2 * i, 0.4 * (i % 2)), 0.3, 6.0))
+				if lead:
+					n.follow = lead if i == 1 else _stags[i - 1]
+					n.state = "follow"
+				lead = n if lead == null else lead
+				_stags.append(n)
+			_stag_hit_t = -1.0
+		return
+	# Count how many are doon; all of them inside 15 seconds = bonus.
+	var downs := 0
+	for n in _stags:
+		if (n as NPC).down:
+			downs += 1
+	if downs > 0 and _stag_hit_t < 0.0:
+		_stag_hit_t = 15.0
+	if _stag_hit_t >= 0.0:
+		_stag_hit_t -= dt
+		if downs >= _stags.size():
+			Game.award(1000, (_stags[0] as Node2D).global_position, "")
+			hud.big("PURE DEAD BRILLIANT!", Color(1, 0.85, 0.2))
+			hud.notify("The whole stag do! The best man's speech is cancelled.", 3.0)
+			_stags.clear()
+			_stag_t = Game.rng.randf_range(150.0, 240.0)
+		elif _stag_hit_t < 0.0:
+			_stag_hit_t = -2.0
+	if not _stags.is_empty() and (_stags[0] as Node2D).global_position.distance_to(m.global_position) > DESPAWN:
+		for n in _stags:
+			n.queue_free()
+		_stags.clear()
+
 
 func start_frenzy() -> void:
 	Game.frenzy_t = 60.0
@@ -833,6 +1000,8 @@ func _make_sounds() -> void:
 	_audio["splat"] = _noise(0.12, 500.0, 0.7)
 	_audio["pickup"] = _tone(0.18, 1500.0, 0.35)
 	_audio["ring"] = _ring_sound()
+	_audio["chime"] = _chime_sound()
+	_audio["crunch"] = _noise(1.0, 220.0, 0.9)
 	_engine = AudioStreamPlayer.new()
 	_engine.stream = _loop(_engine_wave())
 	_engine.volume_db = -14.0
@@ -911,6 +1080,21 @@ static func _siren_wave() -> AudioStreamWAV:
 		var hz := 720.0 if i < n / 2 else 960.0
 		ph += TAU * hz / 22050.0
 		s[i] = (sin(ph) * 0.6 + sin(ph * 2.0) * 0.15) * 0.5
+	return _wav(s)
+
+
+## The ice-cream van tune: a wee jingle (no' any real one).
+static func _chime_sound() -> AudioStreamWAV:
+	var notes := [72, 76, 79, 76, 72, 74, 77, 74, 72]
+	var each := 0.16
+	var n := int(notes.size() * each * 22050)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var k := mini(int(float(i) / (each * 22050)), notes.size() - 1)
+		var hz := 440.0 * pow(2.0, (notes[k] - 69) / 12.0)
+		var lt := fmod(float(i) / 22050.0, each)
+		s[i] = (sin(TAU * hz * float(i) / 22050.0) + 0.3 * sin(TAU * hz * 2.0 * float(i) / 22050.0)) * exp(-lt * 6.0) * 0.35
 	return _wav(s)
 
 

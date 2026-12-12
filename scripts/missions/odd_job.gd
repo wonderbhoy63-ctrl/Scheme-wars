@@ -44,6 +44,7 @@ func _begin(at: Vector2) -> void:
 	kind = ["steal", "hit", "dash", "torch", "steal", "hit"][_rng.randi() % 6]
 	Game.player_died.connect(_lost.bind("Ye're deid. Tam's no' payin' a deid man."))
 	Game.player_busted.connect(_lost.bind("Lifted. Tam's pretendin' he's never heard o' ye."))
+	Game.hud.pager("TAM: Ring ring. It's me. Pick up.")
 	match kind:
 		"steal":
 			_want = STEAL.keys()[_rng.randi() % STEAL.size()]
@@ -122,6 +123,12 @@ func _update_marks() -> void:
 			if c and is_instance_valid(c):
 				marks.append([(c as Node2D).global_position, Color(1, 0.2, 0.2), "X"])
 	Game.hud.set_mission_marks(marks)
+	if not _paged:
+		_paged = true
+		Game.hud.pager("TAM: " + _objective(), 7.0)
+
+
+var _paged := false
 
 
 func _process(dt: float) -> void:

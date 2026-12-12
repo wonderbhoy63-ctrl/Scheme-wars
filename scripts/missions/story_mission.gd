@@ -609,7 +609,8 @@ func _fail(why: String) -> void:
 	_failed = true
 	_cleanup()
 	Game.step("mission failed: " + why)
-	Game.hud.notify("MISSION FAILED\n" + why, 5.0)
+	Game.hud.notify(why, 5.0)
+	Game.hud.big("MISSION FAILED", Color(1, 0.3, 0.2))
 	Game.mission_failed.emit(id)
 	_objective("")
 	Game.mission = null
@@ -626,7 +627,8 @@ func _pass() -> void:
 	var msg := "MISSION PASSED\n" + str(def.title).to_upper()
 	if reward > 0:
 		msg += "\n+£%d" % reward
-	Game.hud.notify(msg, 5.0)
+	Game.hud.notify(msg.substr(msg.find("\n") + 1), 5.0)
+	Game.hud.big("MISSION PASSED", Color(0.3, 1.0, 0.4))
 	Game.main.sfx("cash")
 	Game.bump_multiplier()
 	Game.mission_passed.emit(id)

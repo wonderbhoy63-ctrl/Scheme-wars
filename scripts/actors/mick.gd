@@ -35,6 +35,8 @@ func _physics_process(dt: float) -> void:
 		global_position = car.global_position
 		if Input.is_action_just_pressed("enter"):
 			exit_car()
+		elif Input.is_action_just_pressed("radio") and Game.main.radio:
+			Game.main.radio.next()
 		return
 	if dead:
 		return
@@ -154,6 +156,8 @@ func enter_car(c: Car) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	Game.main.sfx("door")
+	if Game.main.radio:
+		Game.main.radio.turn_on()
 
 
 func exit_car(force := false) -> void:
@@ -165,6 +169,8 @@ func exit_car(force := false) -> void:
 		return
 	car = null
 	c.release_player()
+	if Game.main.radio:
+		Game.main.radio.turn_off()
 	var side := Vector2.from_angle(c.rotation + PI * 0.5) * 1.8
 	global_position = Game.map.find_open_spot(c.global_position - side, 0.4, 8.0)
 	visible = true

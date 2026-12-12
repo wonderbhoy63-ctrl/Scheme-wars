@@ -11,7 +11,7 @@ signal player_busted
 signal mission_passed(id: String)
 signal mission_failed(id: String)
 
-const BUILD := 27               # bump with every APK (export_presets.cfg version/code)
+const BUILD := 28               # bump with every APK (export_presets.cfg version/code)
 const SAVE_PATH := "user://save2d.json"
 const SETTINGS_PATH := "user://settings2d.json"
 
@@ -198,12 +198,12 @@ func _setup_input() -> void:
 		"up": [KEY_W, KEY_UP], "down": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 		"enter": [KEY_F, KEY_E], "punch": [KEY_Q, KEY_CTRL], "shoot": [KEY_R], "run": [KEY_SHIFT],
 		"gas": [KEY_W, KEY_UP], "brake": [KEY_S, KEY_DOWN], "handbrake": [KEY_SPACE],
-		"horn": [KEY_H], "pause": [KEY_ESCAPE, KEY_P], "skip": [KEY_ENTER], "weapon": [KEY_X],
+		"horn": [KEY_H], "radio": [KEY_N], "pause": [KEY_ESCAPE, KEY_P], "skip": [KEY_ENTER], "weapon": [KEY_X],
 	}
 	var pads := {
 		"enter": [JOY_BUTTON_Y], "punch": [JOY_BUTTON_X], "shoot": [JOY_BUTTON_RIGHT_SHOULDER], "run": [JOY_BUTTON_A],
 		"handbrake": [JOY_BUTTON_B], "horn": [JOY_BUTTON_LEFT_STICK], "pause": [JOY_BUTTON_START],
-		"skip": [JOY_BUTTON_A], "weapon": [JOY_BUTTON_DPAD_RIGHT],
+		"skip": [JOY_BUTTON_A], "weapon": [JOY_BUTTON_DPAD_RIGHT], "radio": [JOY_BUTTON_DPAD_UP],
 	}
 	for a in keys:
 		if not InputMap.has_action(a):
@@ -280,7 +280,7 @@ func trace(what: String, tick := false) -> void:
 
 
 func device_info() -> String:
-	return "Scheme Wars 2D v2.1 (build %d) | %s | %s %s | %s" % [BUILD, OS.get_model_name(), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
+	return "Scheme Wars 2D v2.2 (build %d) | %s | %s %s | %s" % [BUILD, OS.get_model_name(), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
 
 
 func _record_tick(dt: float) -> void:

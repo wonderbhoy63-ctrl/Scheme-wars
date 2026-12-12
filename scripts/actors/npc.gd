@@ -14,6 +14,7 @@ const KINDS := {
 	"fan": {"jacket": [Color(0.1, 0.5, 0.25)], "scarf": Color(0.1, 0.55, 0.25), "fight": 0.5},
 	"amber": {"jacket": [Color(0.1, 0.1, 0.12)], "sash": Color(1.0, 0.6, 0.05), "fight": 0.1},
 	"track_safe": {"jacket": [Color(0.5, 0.2, 0.7)], "fight": 0.3},
+	"stag": {"jacket": [Color(0.95, 0.95, 0.95)], "kilt": Color(0.55, 0.1, 0.12), "fight": 0.6},
 	"police": {"jacket": [Color(0.05, 0.06, 0.12)], "hat": "cap", "hat_col": Color(0.05, 0.05, 0.1), "fight": 1.0},
 }
 
@@ -27,6 +28,7 @@ const LINES := {
 	"fan": ["Hail hail!", "Wur gonnae win the league."],
 	"amber": ["*parp*", "Ra ra ra!"],
 	"track_safe": ["Mind the gap, Mick.", "Quiet shift the day."],
+	"stag": ["WAHEY!", "Here we go, here we go!", "Whose round is it?", "Ah love youse, ah dae."],
 	"police": ["Moving on, son.", "Ah've got ma eye on you.", "Nae loitering."],
 }
 
@@ -65,7 +67,7 @@ func setup(kind_: String, seed_ := 0) -> void:
 		"hair_style": ["short", "short", "long", "bald"][_rng.randi() % 4],
 		"build": _rng.randf_range(0.9, 1.12),
 	}
-	for key in ["hat", "hat_col", "hair", "hair_style", "scarf", "sash"]:
+	for key in ["hat", "hat_col", "hair", "hair_style", "scarf", "sash", "kilt"]:
 		if k.has(key):
 			look[key] = k[key]
 	if kind == "amber":
@@ -112,6 +114,14 @@ func _physics_process(dt: float) -> void:
 		return
 	var dir := Vector2.ZERO
 	var sp := speed
+	_dodge_t -= dt
+	if _dodge_t <= 0.0:
+		_dodge_t = 0.25
+		_check_dodge()
+	if _dive > 0.0:
+		_dive -= dt
+		move_toward_dir(_dive_dir, 6.5, dt)
+		return
 	match state:
 		"fight":
 			if target == null or not is_instance_valid(target) or (target is Person and (target as Person).down):
@@ -224,6 +234,30 @@ func _pavement_dir(_dt: float) -> Vector2:
 			_dir = nx[1]
 			_s = 0.0 if _dir > 0 else RoadNet.length(_edge)
 	return (target_p - global_position).normalized()
+
+
+var _dodge_t := 0.0
+var _dive := 0.0
+var _dive_dir := Vector2.ZERO
+
+
+## A motor (Mick's) bearin' doon: some folk dive oot the way.
+func _check_dodge() -> void:
+	var m = Game.player
+	if m == null or m.car == null or Game.mission_actor(self) != "" or state in ["fight", "arrest"]:
+		return
+	var c: Car = m.car
+	if absf(c.speed) < 9.0:
+		return
+	var fwd := Vector2.from_angle(c.rotation) * signf(c.speed)
+	var to := global_position - c.global_position
+	var ahead := to.dot(fwd)
+	var side := to.dot(fwd.orthogonal())
+	if ahead > 0.0 and ahead < absf(c.speed) * 0.9 and absf(side) < 2.4 and _rng.randf() < 0.45:
+		_dive = 0.45
+		_dive_dir = fwd.orthogonal() * (1.0 if side >= 0.0 else -1.0)
+		state = "flee"
+		Game.main.bark(self, ["Ya mad bastard!", "Watch it!", "AYYYY!"][_rng.randi() % 3])
 
 
 ## Mick knocked this one doon: cash, and it counts for a RAMMY.
