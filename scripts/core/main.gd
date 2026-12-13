@@ -51,6 +51,8 @@ var _stag_hit_t := -1.0
 var _page_t := 90.0
 var era := ""                    # "" = the noo, "1941" = the Clydebank Blitz
 var blitz: Blitz
+var skids: Skids
+var tins: Tins
 var _sepia: CanvasLayer
 
 
@@ -77,6 +79,10 @@ func _ready() -> void:
 	add_child(lm)
 	lm.setup(map)
 	add_child(Birds.new())
+	skids = Skids.new()
+	add_child(skids)
+	tins = Tins.new()
+	add_child(tins)
 	var smoke := Smoke.new()
 	add_child(smoke)
 	smoke.setup(map)

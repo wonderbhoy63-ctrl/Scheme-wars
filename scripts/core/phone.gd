@@ -23,7 +23,7 @@ func open_satnav() -> void:
 
 
 func _home() -> void:
-	var apps := ["Sat Nav (pick a place)", "ClydeCabs (call a taxi)", "Scot Trail (trains)", "Purple Bus", "Clydeside Air (flights)", "Side Jobs (%d/%d done)" % [SideJobs.done_count(), SideJobs.JOBS.size()]]
+	var apps := ["Sat Nav (pick a place)", "ClydeCabs (call a taxi)", "Scot Trail (trains)", "Purple Bus", "Clydeside Air (flights)", "Side Jobs (%d/%d done)" % [SideJobs.done_count(), SideJobs.JOBS.size()], "Tablet Tins (%d/%d found)" % [Tins.found_count(), Tins.COUNT]]
 	var i: int = await Game.hud.menu("MICK'S PHONE\n%s" % Game.clock_text(), apps)
 	match i:
 		0:
@@ -38,6 +38,22 @@ func _home() -> void:
 			await _flights()
 		5:
 			await _jobs()
+		6:
+			_tins()
+
+
+## Tablet Tins: how many found, an' a wee hint where the nearest yin is.
+func _tins() -> void:
+	var t: Tins = Game.main.tins
+	var n := Tins.found_count()
+	if n >= Tins.COUNT:
+		Game.hud.toast("Ye've found all %d. Tablet King. Go an' brush yer teeth." % Tins.COUNT, 4.0)
+		return
+	var p: Vector2 = t.nearest_left(Game.player.global_position)
+	var v: Vector2 = p - Game.player.global_position
+	var dirs := ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
+	var d: String = dirs[posmod(int(round(v.angle() / (PI / 4.0))), 8)]
+	Game.hud.toast("%d/%d tins found. A wee birdie says the nearest's aboot %.1f km tae the %s." % [n, Tins.COUNT, v.length() / 1000.0, d], 5.0)
 
 
 ## Side Jobs app: every errand on offer, ticked when done. Pick wan an' the

@@ -53,6 +53,9 @@ var _sink := 0.0
 var _replan := 0.0
 var _driver_checked := false
 var _rng := RandomNumberGenerator.new()
+var dents: Array = []           # [local point, size] where it's been hit
+var _rear := PackedVector2Array([Vector2.INF, Vector2.INF])
+var _puff_t := 0.0
 
 
 func setup(kind_: String, col = null) -> void:
@@ -183,23 +186,29 @@ func _drive(dt: float) -> void:
 	right = Vector2(-fwd.y, fwd.x)
 	var lateral := velocity.dot(right)
 	speed = velocity.dot(fwd)
+	_tyre_marks(dt, lateral)
+	# A battered motor's down on power and pulls tae one side.
+	var hurt := health < max_hp * 0.4 and not wrecked
+	var topv := top * (0.72 if hurt else 1.0)
+	if hurt and absf(speed) > 3.0:
+		steer = clampf(steer + 0.12 * signf(sin(float(get_instance_id()))), -1.0, 1.0)
 	if throttle > 0.05:
 		if speed < -0.5:
 			speed += throttle * 16.0 * dt        # braking out of reverse
 		else:
-			speed += throttle * accel * dt * (1.0 - clampf(speed / top, 0.0, 1.0) * 0.7)
+			speed += throttle * accel * dt * (1.0 - clampf(speed / topv, 0.0, 1.0) * 0.7)
 	elif throttle < -0.05:
 		if speed > 0.5:
 			speed += throttle * 18.0 * dt        # brakes
 		else:
-			speed = maxf(speed + throttle * accel * 0.6 * dt, -top * 0.3)   # reverse
+			speed = maxf(speed + throttle * accel * 0.6 * dt, -topv * 0.3)   # reverse
 	else:
 		speed = move_toward(speed, 0.0, 2.5 * dt)
-	speed = clampf(speed, -top * 0.3, top)
+	speed = clampf(speed, -topv * 0.3, topv)
 	# Steering scales with speed; reversing steers the other way.
 	var sf := clampf(absf(speed) / 6.0, 0.0, 1.0) * signf(speed)
 	# Tighter at low speed, a wee bit lazier flat oot.
-	var tr := turn * (1.0 - clampf(absf(speed) / top, 0.0, 1.0) * 0.35)
+	var tr := turn * (1.0 - clampf(absf(speed) / topv, 0.0, 1.0) * 0.35)
 	rotation += steer * tr * sf * dt * (1.45 if handbrake else 1.0)
 	# Grip: sideways slide dies away fast, slower on the handbrake (drift).
 	lateral = move_toward(lateral, 0.0, (5.0 if handbrake else 26.0) * dt)
@@ -210,10 +219,39 @@ func _drive(dt: float) -> void:
 	move_and_slide()
 	var after := velocity.length()
 	if before - after > 6.0 and get_slide_collision_count() > 0:
+		var col := get_slide_collision(0)
+		var hp := col.get_position()
+		var sk: Skids = Game.main.skids if Game.main else null
+		if sk and global_position.distance_to(Game.main.camera.global_position) < 90.0:
+			sk.sparks(hp, col.get_normal(), clampi(int(before - after), 6, 18))
+		if dents.size() < 8:
+			dents.append([to_local(hp), clampf((before - after) * 0.06, 0.25, 0.8)])
 		_crash(before - after)
 	speed = velocity.dot(Vector2.from_angle(rotation))
 	_run_over()
 
+
+
+## Rubber on the road: rear wheels leave marks when the motor's sliding,
+## on the handbrake or braking hard, with a puff o' tyre smoke.
+func _tyre_marks(dt: float, lateral: float) -> void:
+	var sk: Skids = Game.main.skids if Game.main else null
+	if sk == null or in_water:
+		return
+	var near := global_position.distance_to(Game.main.camera.global_position) < 90.0
+	var sliding := near and absf(speed) > 4.0 and (absf(lateral) > 2.2 or (handbrake and absf(speed) > 6.0) or (throttle < -0.5 and speed > 11.0))
+	var L := size.x
+	var W := size.y
+	for k in 2:
+		var w := to_global(Vector2(-L * 0.32, (W * 0.38) * (1.0 if k == 0 else -1.0)))
+		if sliding and _rear[k] != Vector2.INF:
+			sk.add_mark(_rear[k], w)
+		_rear[k] = w if sliding else Vector2.INF
+	if sliding:
+		_puff_t -= dt
+		if _puff_t <= 0.0:
+			_puff_t = 0.12
+			sk.puff(to_global(Vector2(-L * 0.4, 0.0)), absf(lateral) > 5.0)
 
 func _crash(impact: float, by_player := false) -> void:
 	if exploded:
@@ -497,6 +535,18 @@ func _draw() -> void:
 			var flash := int(Time.get_ticks_msec() / 200) % 2 == 0 and siren
 			draw_rect(Rect2(-0.15, -0.6, 0.3, 0.55), Color(0.2, 0.4, 1.0) if flash else Color(0.1, 0.15, 0.4))
 			draw_rect(Rect2(-0.15, 0.05, 0.3, 0.55), Color(1.0, 0.15, 0.15) if not flash else Color(0.4, 0.1, 0.1))
+	# Dents and scrapes where it's been hit; a cracked windscreen when it's bad.
+	for dn in dents:
+		var dp: Vector2 = dn[0]
+		var ds: float = dn[1]
+		dp = Vector2(clampf(dp.x, -L * 0.5 + 0.2, L * 0.5 - 0.2), clampf(dp.y, -W * 0.5 + 0.15, W * 0.5 - 0.15))
+		draw_circle(dp, ds, body.darkened(0.35))
+		draw_line(dp - Vector2(ds, ds * 0.3), dp + Vector2(ds, -ds * 0.2), Color(0.75, 0.75, 0.72, 0.6), 0.06)
+	if health < max_hp * 0.5 and not exploded and kind != "bus":
+		var cx := L * 0.2 + 0.22
+		for k2 in 4:
+			var a2 := 0.6 + k2 * 1.4
+			draw_line(Vector2(cx, 0.1), Vector2(cx, 0.1) + Vector2(cos(a2) * 0.25, sin(a2) * 0.55), Color(0.85, 0.9, 0.95, 0.7), 0.04)
 	# Lights.
 	var n := Game.night()
 	draw_rect(Rect2(L * 0.5 - 0.15, -W * 0.5 + 0.2, 0.15, 0.35), Color(1, 1, 0.85))
