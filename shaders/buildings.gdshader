@@ -10,6 +10,7 @@ uniform vec2 cam = vec2(0.0);
 uniform float lean = 0.012;   // metres of lean per metre of height per metre from the camera
 uniform float night = 0.0;
 uniform float wet = 0.0;
+uniform float lit_share = 1.0;      // share of windows lit at night (1 = normal)
 
 varying vec2 world;
 
@@ -47,7 +48,7 @@ void fragment() {
 		float id = hash(vec2(floor(along / 2.6), storey) + col.rg * 17.0);
 		vec3 glass = mix(vec3(0.16, 0.2, 0.25), vec3(0.45, 0.5, 0.55), 0.25 + 0.3 * id) * (1.0 - 0.5 * night);
 		vec3 lit = id > 0.9 ? vec3(0.7, 0.9, 1.6) : vec3(1.7, 1.3, 0.75);   // the odd telly glow
-		float on = step(0.52, hash(vec2(id, 3.1))) * smoothstep(0.25, 0.6, night);
+		float on = step(1.0 - 0.48 * lit_share, hash(vec2(id, 3.1))) * smoothstep(0.25, 0.6, night);
 		vec3 window = mix(glass, lit, on);
 		col = col * (0.75 + 0.25 * smoothstep(0.0, 2.5, h));            // grime near the pavement
 		col = mix(col, col * 0.7, step(h, 3.0) * 0.35);                  // shopfronts / ground floor

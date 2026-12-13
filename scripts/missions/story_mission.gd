@@ -17,6 +17,12 @@ extends Node
 ##   chase: id (motor), to, speed, obj        follow a getaway driver until it stops
 ##   escort: [ids], to, obj, time             people follow Mick to a marker
 ##   lights: n, around, radius, obj, time     put out n street lights (Blitz)
+##   era: "1941" | ""                         step through the Time Box (Blitz world on/off)
+##   raid: n                                  bombs a second (0 stops the raid)
+##   sirens: true|false                       air-raid sirens
+##   shelter: id, at                          an Anderson shelter (escort to "spot:<id>")
+##   fuses: n, around, radius, hold, obj, time  pull master switches (stand at each)
+##   rubble: n, around, radius, hold, obj, time dig folk oot (they run tae a shelter)
 ##   lose_polis: obj                          until the stars are gone
 ##   wanted: n                                set the wanted level
 ##   wait, cash, flag, give, outfit, unlock_outfit, behaviour, despawn,
@@ -41,6 +47,9 @@ var marks: Array = []           # [pos, color, label] shown on screen, map and a
 var _failed := false
 var _deadline := -1.0
 var _rng := RandomNumberGenerator.new()
+var _spots := {}                # named places set by steps (Blitz shelters)
+var _lights_total := 0          # Blitz blackout progress: street lights + fuses
+var _lights_out := 0
 
 
 static func start(host: Node, mission_id: String, custom := {}) -> StoryMission:
@@ -106,6 +115,9 @@ static func place(p) -> Vector2:
 		else:
 			base = map.landmark(parts[1])
 		return map.find_open_spot(base + Vector2(float(parts[2]), float(parts[3])), 0.6, 40.0)
+	if s.begins_with("pave:"):
+		# On a pavement near the place, so it's never stuck in a walled-in back court.
+		return pave_near(place(s.substr(5)))
 	if s.begins_with("road:"):
 		var base2: Vector2 = place(s.substr(5))
 		var hit := RoadNet.nearest(base2, 120.0)
@@ -116,6 +128,13 @@ static func place(p) -> Vector2:
 		var g := s.split(":")
 		return map.find_open_spot(map.geo(float(g[1]), float(g[2])), 0.6, 60.0)
 	return map.find_open_spot(map.landmark(s), 0.6, 60.0)
+
+
+static func pave_near(v: Vector2) -> Vector2:
+	var hp := RoadNet.nearest(v, 120.0, false)
+	if not hp.is_empty():
+		return Game.map.find_open_spot(RoadNet.pavement_point(hp[0], hp[1], 1), 0.5, 10.0)
+	return v
 
 
 # --- Runner ---------------------------------------------------------------------
@@ -201,6 +220,28 @@ func _step(st: Dictionary) -> void:
 		await _escort(st)
 	elif st.has("lights"):
 		await _lights(st)
+	elif st.has("era"):
+		hud.fade(1.0)
+		await _wait(0.7)
+		Game.main.set_era(str(st.era))
+		await _wait(0.3)
+		hud.fade(0.0)
+	elif st.has("raid"):
+		if Game.main.blitz:
+			Game.main.blitz.raid = float(st.raid)
+	elif st.has("sirens"):
+		if Game.main.blitz:
+			Game.main.blitz.sirens(bool(st.sirens))
+	elif st.has("shelter"):
+		var sp: Vector2 = place(st.get("at", "near:mick:30:30"))
+		_spots[st.shelter] = sp
+		if Game.main.blitz:
+			Game.main.blitz.shelters.append(sp)
+			Game.main.blitz.safe_zone = 22.0
+	elif st.has("fuses"):
+		await _hold_spots(st, "FUSE", int(st.fuses), float(st.get("hold", 1.5)), "Pullin' the switch...", "Fuse pulled. That street's black.")
+	elif st.has("rubble"):
+		await _hold_spots(st, "RUBBLE", int(st.rubble), float(st.get("hold", 2.5)), "Diggin'...", "Got them oot!")
 	elif st.has("lose_polis"):
 		_objective(st.get("obj", "Lose the polis"))
 		while not _failed and Game.wanted_level > 0:
@@ -426,7 +467,8 @@ var _stuck_t := {}
 
 func _escort(st: Dictionary) -> void:
 	var ids: Array = st.escort
-	var p: Vector2 = place(st.to)
+	var p: Vector2 = _spots[str(st.to).substr(5)] if str(st.to).begins_with("spot:") else place(st.to)
+	var wait_marks := {}
 	var mk := [p, Color(0.3, 0.8, 1.0), "SAFE"]
 	marks.append(mk)
 	if st.has("time"):
@@ -449,6 +491,15 @@ func _escort(st: Dictionary) -> void:
 				npc.state = "walk"
 				continue
 			var dn := npc.global_position.distance_to(pp)
+			# Show where the ones still waitin' for Mick are.
+			if npc.state != "follow":
+				if not wait_marks.has(a):
+					wait_marks[a] = [npc.global_position, Color(1.0, 0.9, 0.3), npc.display_name if npc.display_name != "" else "HERE"]
+					marks.append(wait_marks[a])
+				wait_marks[a][0] = npc.global_position
+			elif wait_marks.has(a):
+				marks.erase(wait_marks[a])
+				wait_marks.erase(a)
 			if (dn < 16.0 or npc.state == "follow") and not npc.down:
 				npc.follow = Game.player
 				npc.state = "follow"
@@ -479,6 +530,74 @@ func _escort(st: Dictionary) -> void:
 		await _wait(0.25)
 	_deadline = -1.0
 	marks.erase(mk)
+	for wm in wait_marks.values():
+		marks.erase(wm)
+
+
+## Stand at each spot for `hold` seconds (fuse boxes, rubble). Rubble lets
+## somebody oot, who legs it tae the nearest shelter.
+func _hold_spots(st: Dictionary, label: String, n: int, hold: float, doing: String, did: String) -> void:
+	var centre: Vector2 = place(st.get("around", "mick"))
+	var rad: float = float(st.get("radius", 60.0))
+	var spots: Array = []
+	for i in n:
+		var a := TAU * float(i) / float(n) + _rng.randf_range(-0.4, 0.4)
+		var at: Vector2 = pave_near(centre + Vector2(cos(a), sin(a)) * rad * _rng.randf_range(0.55, 1.0))
+		var mk := [at, Color(1.0, 0.5, 0.2) if label == "RUBBLE" else Color(0.5, 1.0, 0.5), label, 0.0]
+		marks.append(mk)
+		spots.append(mk)
+	if label == "FUSE":
+		_lights_total += n
+	if st.has("time"):
+		_deadline = float(st.time)
+	var obj: String = st.get("obj", "Get it done")
+	var step := 0.1
+	while not _failed:
+		var pp: Vector2 = Game.player.global_position
+		var busy := ""
+		for sp in spots.duplicate():
+			if pp.distance_to(sp[0]) < 3.0 and Game.player.car == null:
+				sp[3] = float(sp[3]) + step
+				busy = "%s %d%%" % [doing, int(minf(1.0, float(sp[3]) / hold) * 100.0)]
+				if float(sp[3]) >= hold:
+					spots.erase(sp)
+					marks.erase(sp)
+					Game.main.sfx("blip")
+					Game.hud.toast(did, 1.5)
+					if label == "FUSE":
+						_lights_out += 1
+						Game.main.set_blackout(float(_lights_out) / maxf(1.0, float(_lights_total)))
+					else:
+						_free_survivor(sp[0])
+		if spots.is_empty():
+			break
+		var tail := ""
+		if _deadline >= 0.0:
+			tail = "  %d:%02d" % [int(_deadline) / 60, int(_deadline) % 60]
+		_objective(busy if busy != "" else "%s (%d left)%s" % [obj, spots.size(), tail])
+		await _wait(step)
+	_deadline = -1.0
+	for sp in spots:
+		marks.erase(sp)
+
+
+func _free_survivor(at: Vector2) -> void:
+	var n := NPC.new()
+	n.setup("granny" if _rng.randf() < 0.5 else "worker")
+	n.look["jacket"] = Color(0.32, 0.27, 0.2)
+	n.display_name = "SURVIVOR"
+	Game.main.add_actor(n, Game.map.find_open_spot(at, 0.4, 8.0))
+	var best := at + Vector2(40, 0)
+	var bd := INF
+	for s in _spots.values():
+		var d: float = (s as Vector2).distance_to(at)
+		if d < bd:
+			bd = d
+			best = s
+	n.walk_to = best
+	n.state = "walk"
+	Game.main.bark(n, ["Thank God! Ah thought that wis me!", "Ma teeth's still in there somewhere.", "Ye're an angel, son. A big hairy angel."][_rng.randi() % 3])
+	n.get_tree().create_timer(25.0).timeout.connect(n.queue_free)
 
 
 func _lights(st: Dictionary) -> void:
@@ -492,6 +611,8 @@ func _lights(st: Dictionary) -> void:
 		var mk := [at, Color(1.0, 0.6, 0.2), "LIGHT"]
 		marks.append(mk)
 		spots.append(mk)
+	if Game.main.blitz:
+		_lights_total += n
 	if st.has("time"):
 		_deadline = float(st.time)
 	var obj: String = st.get("obj", "Put oot the lights")
@@ -502,6 +623,9 @@ func _lights(st: Dictionary) -> void:
 				marks.erase(sp)
 				Game.main.sfx("blip")
 				Game.hud.toast("Light oot.", 1.0)
+				if Game.main.blitz:
+					_lights_out += 1
+					Game.main.set_blackout(float(_lights_out) / maxf(1.0, float(_lights_total + 3)))
 		if spots.is_empty():
 			break
 		var tail := ""
@@ -583,6 +707,14 @@ func _ending() -> void:
 # --- End ------------------------------------------------------------------------
 func _cleanup() -> void:
 	marks.clear()
+	if Game.main.era != "":
+		Game.main.set_era("")
+		var back: Vector2 = place(def.get("start", "mick"))
+		Game.map.load_around(back)
+		Game.player.global_position = back
+		Game.main.camera.global_position = back
+		Game.main.camera.reset_smoothing()
+		Game.hud.fade(0.0)
 	_deadline = -1.0
 	# People stay in the world a bit, calm down, then get tidied away.
 	for a in actors.values():

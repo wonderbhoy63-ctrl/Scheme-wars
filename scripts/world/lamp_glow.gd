@@ -29,7 +29,9 @@ func _draw() -> void:
 	var c := cam.get_screen_center_position()
 	var half := get_viewport_rect().size / cam.zoom * 0.5 + Vector2(10, 10)
 	var view := Rect2(c - half, half * 2.0)
-	var a := clampf((n - 0.25) * 1.5, 0.0, 1.0)
+	var a := clampf((n - 0.25) * 1.5, 0.0, 1.0) * map.lamp_level
+	if a < 0.02:
+		return
 	var glow := Color(0.5, 0.3, 0.08, 0.26 * a)
 	var core := Color(1.0, 0.85, 0.5, 0.9 * a)
 	for k in map.tiles:

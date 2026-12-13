@@ -43,6 +43,9 @@ var _queue: Array = []
 var _focus := Vector2.ZERO
 
 
+var window_lit := 1.0     # how many windows are lit at night (1 normal; the Blitz changes it)
+var lamp_level := 1.0     # street lamps (0 = blackout)
+
 func _ready() -> void:
 	index = read_json(DATA + "index.json")
 	building_material = ShaderMaterial.new()
@@ -117,6 +120,7 @@ func _process(_dt: float) -> void:
 	ground_material.set_shader_parameter("night", Game.night())
 	building_material.set_shader_parameter("night", Game.night())
 	building_material.set_shader_parameter("wet", _wet)
+	building_material.set_shader_parameter("lit_share", window_lit)
 	if Game.player and is_instance_valid(Game.player):
 		var p: Vector2 = Game.player.global_position
 		if key_of(p) != key_of(_focus):
@@ -311,6 +315,7 @@ class TileNode:
 		for t in _decks:
 			draw_colored_polygon(t, Map2D.code(DECK, 0.90))
 		_draw_roads()
+		_draw_street_bits()
 		_draw_shadows()
 		_draw_parking()
 		_draw_shop_signs()
@@ -324,6 +329,12 @@ class TileNode:
 				continue
 			var hw: float = float(r[1]) * 0.05
 			_band(_pts(r, 2), hw + 2.2, Map2D.code(PAVEMENT, 0.95))
+		# Kerbstones: a pale rim just wider than the tarmac (other roads cover it).
+		for r in roads:
+			var cid: int = r[0]
+			if cid >= 7 or cid == 0:
+				continue
+			_band(_pts(r, 2), float(r[1]) * 0.05 + 0.18, Color(0.6, 0.59, 0.56))
 		for r in roads:
 			var cid: int = r[0]
 			var hw: float = float(r[1]) * 0.05
@@ -352,6 +363,54 @@ class TileNode:
 				if cid >= 4:
 					_offset_line(pts, hw - 0.35, YELLOW, 0.12, false)
 					_offset_line(pts, -(hw - 0.35), YELLOW, 0.12, false)
+
+	## Kerbs, drains, manhole covers and a bit o' litter. Placed the same every
+	## time (seeded off the road), drawn once with the tile.
+	func _draw_street_bits() -> void:
+		var n := 0
+		for r in data.get("roads", []):
+			var cid: int = r[0]
+			if cid >= 7 or cid == 0:
+				continue
+			n += 1
+			var hw: float = float(r[1]) * 0.05
+			var pts := _pts(r, 2)
+			if pts.size() < 2:
+				continue
+			# Walk the street: a drain every ~22 m by each kerb, a manhole now and then.
+			var walked := 0.0
+			var next_drain := 7.0 + float(n % 5) * 3.0
+			for k in range(1, pts.size()):
+				var a := pts[k - 1]
+				var b := pts[k]
+				var seg := a.distance_to(b)
+				if seg < 0.01:
+					continue
+				var dir := (b - a) / seg
+				var side := Vector2(-dir.y, dir.x)
+				while next_drain < walked + seg:
+					var at := a + dir * (next_drain - walked)
+					var sd := 1.0 if int(next_drain) % 2 == 0 else -1.0
+					var g := at + side * sd * (hw - 0.3)
+					draw_set_transform(g, dir.angle(), Vector2.ONE)
+					draw_rect(Rect2(-0.3, -0.2, 0.6, 0.4), Color(0.12, 0.12, 0.13))
+					for s2 in 4:
+						draw_line(Vector2(-0.24 + s2 * 0.16, -0.15), Vector2(-0.24 + s2 * 0.16, 0.15), Color(0.32, 0.32, 0.33), 0.05)
+					draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+					if int(next_drain * 1.7) % 3 == 0:
+						var mh := at + side * (hw * 0.4 * (-sd))
+						draw_circle(mh, 0.42, Color(0.2, 0.2, 0.21))
+						draw_arc(mh, 0.42, 0, TAU, 14, Color(0.35, 0.35, 0.36), 0.06)
+						draw_line(mh - dir * 0.3, mh + dir * 0.3, Color(0.3, 0.3, 0.31), 0.05)
+					# Litter on the pavement: crisp packets, Girder cans, chip papers.
+					if int(next_drain * 3.3) % 2 == 0:
+						var lp := at + side * (-sd) * (hw + 1.0 + fmod(next_drain, 1.0))
+						var lc: Color = [Color(0.85, 0.3, 0.1), Color(0.95, 0.55, 0.1), Color(0.9, 0.9, 0.85), Color(0.2, 0.45, 0.85), Color(0.25, 0.6, 0.3)][int(next_drain) % 5]
+						draw_set_transform(lp, next_drain, Vector2.ONE)
+						draw_rect(Rect2(-0.12, -0.07, 0.24, 0.14), lc)
+						draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+					next_drain += 18.0 + float((int(next_drain) * 7) % 9)
+				walked += seg
 
 	func _band(pts: PackedVector2Array, hw: float, col: Color) -> void:
 		if pts.size() < 2:
@@ -413,6 +472,8 @@ class TileNode:
 			i += 3
 
 	func _draw_shop_signs() -> void:
+		if Game.main and Game.main.era != "":
+			return              # nae modern shop signs in 1941
 		var f: Font = map.font
 		for s in data.get("shops", []):
 			var p := Vector2(s[0], s[1]) * 0.1
@@ -426,6 +487,8 @@ class TileNode:
 			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
 	# --- Buildings: one leaning mesh per tile ------------------------------------
+	var smokes: Array = []      # [local pos, height] reekin' chimneys (Smoke draws them)
+
 	func _build_buildings() -> void:
 		var blds: Array = data.get("bldg", [])
 		if blds.is_empty():
@@ -492,7 +555,7 @@ class TileNode:
 					cols.append(pc)
 			# Tenement-height roofs get a pair o' chimney stacks.
 			if h >= 9.0 and h <= 24.0 and poly.size() >= 4:
-				_chimneys(verts, cols, uvs, poly, h, base)
+				_chimneys(verts, cols, uvs, poly, h, base, smokes)
 		if verts.is_empty():
 			return
 		var arr := []
@@ -566,7 +629,7 @@ class TileNode:
 			cols.append(col)
 
 	## Two chimney stacks along the roof's longest side, wi' pots on top.
-	static func _chimneys(verts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array, poly: PackedVector2Array, h: float, base: Color) -> void:
+	static func _chimneys(verts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array, poly: PackedVector2Array, h: float, base: Color, out: Array) -> void:
 		var best := 0.0
 		var dir := Vector2.RIGHT
 		var c := Vector2.ZERO
@@ -601,6 +664,9 @@ class TileNode:
 				verts.append(q[idx])
 				uvs.append(Vector2(h2, -3.0))
 				cols.append(top)
+			# About one lum in three is reekin'.
+			if int(absf(m.x * 3.0 + m.y * 7.0)) % 3 == 0:
+				out.append([m, h2 + 0.4])
 			# Clay pots.
 			for pk in [-0.45, 0.0, 0.45]:
 				var pc: Vector2 = m + dir * pk

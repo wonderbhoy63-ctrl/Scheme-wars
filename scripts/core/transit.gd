@@ -26,6 +26,18 @@ const NAMES := {
 	"riverside_museum": "Riverside Museum",
 	"titan_crane": "Titan Crane",
 	"university": "The Uni",
+	"clovers_park": "Clovers Park",
+	"sevco_park": "Sevco Stadium",
+	"hampden": "Hampden",
+	"paisley_abbey": "Paisley Abbey",
+	"pollok_park": "Pollok Park",
+	"braehead": "Braehead",
+	"tollcross_park": "Tollcross Park",
+	"erskine_bridge": "Erskine Bridge",
+	"shawlands": "Shawlands",
+	"knightswood": "Knightswood",
+	"drumchapel": "The Drum",
+	"shettleston": "Shettleston",
 }
 const TRAIN_FARE := 3
 const BUS_STOP_R := 9.0

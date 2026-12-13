@@ -73,6 +73,37 @@ const AREA_TAGS := {
 	"Maryhill": "Up the hill, doon the road.",
 	"Garnethill": "Steep. Bring a sherpa.",
 	"Townhead": "Motorway on yer heid.",
+	"Old Kilpatrick": "Where the Erskine Bridge starts. An' the wind.",
+	"Duntocher": "Roman wall. Nae Roman Greggs.",
+	"Drumchapel": "The Drum. Big sky, bigger dugs.",
+	"Knightswood": "Nae knights. Plenty wood. Some o' it chipboard.",
+	"Anniesland": "Annie's no' in. Annie's never in.",
+	"Kelvindale": "Posh. Mind yer language. Naw, don't bother.",
+	"Ruchill": "The hill's real. The rest is rumour.",
+	"Possil": "The heart o' the north. Mind the potholes.",
+	"Robroyston": "New builds an' nae Rob Roy.",
+	"Riddrie": "Next door tae the Bar-L. Quiet neighbours.",
+	"Carntyne": "Even the dugs drive here.",
+	"Shettleston": "Shettleston. The M8's no' bothered.",
+	"Tollcross": "Nae toll. Plenty cross.",
+	"Dalmarnock": "Commonwealth Games. Still talkin' aboot it.",
+	"Rutherglen": "Ru'glen. Older than Glesga, an' it'll tell ye.",
+	"Toryglen": "Toryglen. Nae Tories. Promise.",
+	"Mount Florida": "Nae mountain. Nae Florida. Hampden, but.",
+	"Cathcart": "The Cathcart Circle's still goin' roon.",
+	"Langside": "Mary Queen o' Scots lost a battle here. Still ragin'.",
+	"Shawlands": "Brunch capital o' the Southside.",
+	"Pollokshaws": "Say it fast three times.",
+	"Pollok Park": "Hielan' coos. They're bigger than ye.",
+	"Cardonald": "The M8 sings ye tae sleep.",
+	"Hillington": "Smells o' biscuits on a good day.",
+	"Renfrew": "Technically no' Glesga. Don't tell them.",
+	"Glasgow Airport": "Gate 6 is aye a forty-minute walk.",
+	"Paisley": "Buddies, abbeys an' yer granny's curtains.",
+	"Paisley South": "Further sooth. Still Paisley. Still rainin'.",
+	"Ralston": "Nice gardens. Nae balls ower the fence.",
+	"Linwood": "Built the Hillman Imp. Nae refunds.",
+	"Erskine": "The bridge is the best bit. Sorry, Erskine.",
 }
 var _area := ""
 var _area_show := ""
@@ -852,6 +883,8 @@ func _draw_arrows() -> void:
 		var best := []
 		var bd := INF
 		for mk in _markers:
+			if mk[0] == "blitz" and _markers.size() > 1:
+				continue
 			var d: float = (mk[1] as Vector2).distance_to(Game.player.global_position)
 			if d < bd:
 				bd = d
@@ -945,8 +978,11 @@ func _draw_map() -> void:
 			_text(ssp + Vector2(-10, 6), "S", 15, Color.BLACK, HORIZONTAL_ALIGNMENT_CENTER, 20, false)
 	for mk in _markers:
 		var sp: Vector2 = to_screen.call(mk[1])
+		var tb: bool = mk[0] == "blitz"
 		_ui.draw_rect(Rect2(sp - Vector2(9, 9), Vector2(18, 18)), Color(0.85, 0.08, 0.08))
-		_text(sp + Vector2(-10, 6), "M", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 20, false)
+		if tb:
+			_ui.draw_rect(Rect2(sp - Vector2(11, 11), Vector2(22, 22)), Color(0.6, 0.85, 1.0), false, 2.0)
+		_text(sp + Vector2(-10, 6), "T" if tb else "M", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 20, false)
 	for mm in _mission_marks:
 		_ui.draw_circle(to_screen.call(mm[0]), 8, mm[1])
 	if Game.main:

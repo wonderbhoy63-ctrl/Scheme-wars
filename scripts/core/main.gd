@@ -49,6 +49,9 @@ var _stag_t := 60.0
 var _stags: Array = []
 var _stag_hit_t := -1.0
 var _page_t := 90.0
+var era := ""                    # "" = the noo, "1941" = the Clydebank Blitz
+var blitz: Blitz
+var _sepia: CanvasLayer
 
 
 func _ready() -> void:
@@ -73,12 +76,22 @@ func _ready() -> void:
 	lm.name = "Landmarks"
 	add_child(lm)
 	lm.setup(map)
+	add_child(Birds.new())
+	var smoke := Smoke.new()
+	add_child(smoke)
+	smoke.setup(map)
 	var glow := LampGlow.new()
 	add_child(glow)
 	glow.setup(map)
 	_night_layer = CanvasModulate.new()
 	add_child(_night_layer)
 	_add_vignette()
+	_add_sepia()
+	_overlay = Node2D.new()
+	_overlay.z_index = 7
+	_overlay.z_as_relative = false
+	add_child(_overlay)
+	_overlay.draw.connect(_draw_overlay)
 	_make_sounds()
 	radio = Radio.new()
 	add_child(radio)
@@ -190,6 +203,8 @@ func _physics_process(dt: float) -> void:
 		fl[2] -= dt
 	_flames = _flames.filter(func(fl): return fl[2] > 0.0)
 	queue_redraw()
+	if _overlay:
+		_overlay.queue_redraw()
 
 
 ## Nobody stays stuck inside a building: Mick (or his motor) is put back on the street.
@@ -231,6 +246,10 @@ func _populate() -> void:
 			else:
 				people += 1
 	var night := Game.night()
+	if era != "":
+		if people < 8:
+			_spawn_1941_person(pp)
+		return
 	if traffic < TRAFFIC_CARS:
 		_spawn_traffic(pp)
 	if people < int(PEOPLE * (1.0 - night * 0.6)):
@@ -285,6 +304,26 @@ func _spawn_parked(pp: Vector2) -> void:
 		return
 	var c := spawn_car(["hatchback", "hatchback", "saloon", "van", "sports", "saloon"][Game.rng.randi() % 6], p, deg_to_rad(float(pk[i + 2])))
 	c.ai = "parked"
+
+
+func _spawn_1941_person(pp: Vector2) -> void:
+	var hit := RoadNet.nearest(_ring_point(pp), 40.0, false)
+	if hit.is_empty():
+		return
+	var at := RoadNet.pavement_point(hit[0], hit[1], 1 if Game.rng.randf() < 0.5 else -1)
+	if map.is_water(at) or map.in_building(at):
+		return
+	var n := NPC.new()
+	var woman := Game.rng.randf() < 0.5
+	n.setup("granny" if woman and Game.rng.randf() < 0.4 else "worker")
+	var browns := [Color(0.3, 0.24, 0.18), Color(0.22, 0.22, 0.24), Color(0.35, 0.3, 0.22), Color(0.18, 0.2, 0.26)]
+	n.look["jacket"] = browns[Game.rng.randi() % browns.size()]
+	n.look["trousers"] = Color(0.16, 0.15, 0.14)
+	if not woman:
+		n.look["hat"] = "cap"
+		n.look["hat_col"] = Color(0.2, 0.18, 0.15)
+	add_actor(n, at)
+	n.state = "walk"
 
 
 func _spawn_person(pp: Vector2) -> void:
@@ -639,6 +678,67 @@ func bark(who: Node2D, text: String) -> void:
 
 # --- Day and night -------------------------------------------------------------------
 ## A soft dark edge round the screen: pulls the eye to the middle, like a lens.
+func _add_sepia() -> void:
+	_sepia = CanvasLayer.new()
+	_sepia.layer = 9
+	_sepia.visible = false
+	add_child(_sepia)
+	var r := ColorRect.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/sepia.gdshader")
+	r.material = mat
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sepia.add_child(r)
+
+
+## Step through the Time Box: "1941" clears the modern world off the streets
+## and starts the Blitz overlay; "" brings the present back.
+func set_era(e: String) -> void:
+	era = e
+	if e != "":
+		for c in get_tree().get_nodes_in_group("cars"):
+			if c != Game.player.car and Game.mission_actor(c) == "":
+				c.queue_free()
+		for n in get_tree().get_nodes_in_group("people"):
+			if n is NPC and Game.mission_actor(n) == "":
+				n.queue_free()
+		for k in get_tree().get_nodes_in_group("crates"):
+			k.queue_free()
+		Game.set_wanted(0)
+		if blitz == null:
+			blitz = Blitz.new()
+			add_child(blitz)
+		map.window_lit = 1.7
+		map.lamp_level = 1.0
+		_sepia.visible = true
+		_redraw_tiles()
+		if radio:
+			radio.turn_off()
+	else:
+		if blitz:
+			blitz.queue_free()
+			blitz = null
+		map.window_lit = 1.0
+		map.lamp_level = 1.0
+		_sepia.visible = false
+		_redraw_tiles()
+
+
+func _redraw_tiles() -> void:
+	for k in map.tiles:
+		(map.tiles[k] as CanvasItem).queue_redraw()
+
+
+## How dark the Blitz town is: 0 = lit up, 1 = full blackout.
+func set_blackout(k: float) -> void:
+	if blitz == null:
+		return
+	blitz.blackout = clampf(k, 0.0, 1.0)
+	map.window_lit = lerpf(1.7, 0.03, blitz.blackout)
+	map.lamp_level = 1.0 - blitz.blackout
+
+
 func _add_vignette() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 9
@@ -741,11 +841,46 @@ func _draw() -> void:
 	for m in markers:
 		var mp: Vector2 = m[1]
 		if mp.distance_to(Game.player.global_position) < 110.0:
-			_phone_box(mp, Color(0.8, 0.08, 0.08), ring)
+			if m[0] != "blitz":
+				_phone_box(mp, Color(0.8, 0.08, 0.08), ring)
 	for jb in job_boxes:
 		var jp: Vector2 = jb[0]
 		if jp.distance_to(Game.player.global_position) < 110.0:
 			_phone_box(jp, Color(0.95, 0.75, 0.1), ring and jb[1] <= 0.0 and Game.mission == null)
+
+
+## The Buchanan Time Box: a red phone box that hums, with a lamp on top and
+## the air round it all wobbly. Drawn on its own layer above the buildings.
+var _overlay: Node2D
+
+
+func _draw_overlay() -> void:
+	if Game.player == null:
+		return
+	for m in markers:
+		if m[0] == "blitz" and (m[1] as Vector2).distance_to(Game.player.global_position) < 110.0:
+			_time_box(_overlay, m[1])
+
+
+func _time_box(ci: CanvasItem, p: Vector2) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	for k in 3:
+		var ph := fmod(t * 0.5 + k / 3.0, 1.0)
+		ci.draw_arc(p, 1.4 + ph * 4.0, t + k, t + k + 4.2, 24, Color(0.6, 0.8, 1.0, 0.45 * (1.0 - ph)), 0.12)
+	ci.draw_rect(Rect2(p + Vector2(-0.75, -0.75) + Vector2(0.3, 0.35), Vector2(1.5, 1.5)), Color(0, 0, 0, 0.35))
+	ci.draw_rect(Rect2(p + Vector2(-0.75, -0.75), Vector2(1.5, 1.5)), Color(0.62, 0.05, 0.05))
+	ci.draw_rect(Rect2(p + Vector2(-0.6, -0.6), Vector2(1.2, 1.2)), Color(0.82, 0.1, 0.08))
+	ci.draw_circle(p, 0.42, Color(0.7, 0.07, 0.06))
+	for k in 4:
+		var d := Vector2.from_angle(k * PI * 0.5)
+		ci.draw_rect(Rect2(p + d * 0.62 - Vector2(0.18, 0.18), Vector2(0.36, 0.36)), Color(0.95, 0.9, 0.6) if Game.night() > 0.3 else Color(0.85, 0.85, 0.8))
+	var flash := 0.5 + 0.5 * sin(t * 4.0)
+	ci.draw_circle(p, 0.2, Color(1, 1, 0.9).lerp(Color(0.7, 0.85, 1.0), flash))
+	ci.draw_circle(p, 0.9 + flash * 0.4, Color(0.8, 0.9, 1.0, 0.15 * flash))
+	if p.distance_to(Game.player.global_position) < 35.0:
+		ci.draw_set_transform(p + Vector2(0, -2.4), 0, Vector2(0.05, 0.05))
+		ci.draw_string(ThemeDB.fallback_font, Vector2(-200, 8), "TIME BOX", HORIZONTAL_ALIGNMENT_CENTER, 400, 22, Color(1, 0.95, 0.7))
+		ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
 
 func _phone_box(p: Vector2, c: Color, ringing: bool) -> void:
@@ -912,7 +1047,7 @@ func _start_job(at: Vector2, job_id := "") -> void:
 ## Spray Ya Bass (respray, loses the polis) and Tam's yellow phone boxes.
 func _place_shops() -> void:
 	spray_shops.clear()
-	for lm in [["dalmuir", Vector2(60, 40)], ["finnieston_crane", Vector2(-40, -70)], ["barrowland", Vector2(50, -40)], ["byres_road", Vector2(-50, 60)], ["peoples_palace", Vector2(-60, -50)]]:
+	for lm in [["dalmuir", Vector2(60, 40)], ["finnieston_crane", Vector2(-40, -70)], ["barrowland", Vector2(50, -40)], ["byres_road", Vector2(-50, 60)], ["peoples_palace", Vector2(-60, -50)], ["paisley_abbey", Vector2(60, 50)], ["shawlands", Vector2(-50, 40)], ["shettleston", Vector2(40, -40)], ["knightswood", Vector2(50, 30)]]:
 		var base: Vector2 = map.landmark(lm[0])
 		if base == Vector2.ZERO:
 			continue
@@ -920,7 +1055,7 @@ func _place_shops() -> void:
 		if not hit.is_empty():
 			spray_shops.append([RoadNet.sample(hit[0], hit[1])[0], lm[0]])
 	crushers.clear()
-	for lm3 in [["riverside_museum", Vector2(60, 160)], ["clydebank_station", Vector2(-90, 120)], ["barrowland", Vector2(120, 110)]]:
+	for lm3 in [["riverside_museum", Vector2(60, 160)], ["clydebank_station", Vector2(-90, 120)], ["barrowland", Vector2(120, 110)], ["braehead", Vector2(-120, 80)], ["drumchapel", Vector2(90, -60)], ["tollcross_park", Vector2(-80, 120)]]:
 		var b3: Vector2 = map.landmark(lm3[0])
 		if b3 == Vector2.ZERO:
 			continue
@@ -928,7 +1063,7 @@ func _place_shops() -> void:
 		if not h3.is_empty():
 			crushers.append([RoadNet.sample(h3[0], h3[1])[0]])
 	job_boxes.clear()
-	for lm2 in ["dalmuir", "clydebank_station", "george_square", "byres_road", "barrowland", "kelvingrove", "central_station", "riverside_museum", "cathedral", "peoples_palace", "titan_crane", "hydro", "university", "queen_street", "city_chambers", "clyde_arc"]:
+	for lm2 in ["dalmuir", "clydebank_station", "george_square", "byres_road", "barrowland", "kelvingrove", "central_station", "riverside_museum", "cathedral", "peoples_palace", "titan_crane", "hydro", "university", "queen_street", "city_chambers", "clyde_arc", "hampden", "paisley_abbey", "pollok_park", "braehead", "tollcross_park", "shawlands", "knightswood", "drumchapel", "shettleston", "clovers_park", "sevco_park", "erskine_bridge"]:
 		var b2: Vector2 = map.landmark(lm2)
 		if b2 == Vector2.ZERO:
 			continue
@@ -976,6 +1111,8 @@ func _arcade(dt: float) -> void:
 	_roadblocks(dt)
 	_stag_do(dt)
 	_page_t -= dt
+	if era != "":
+		_page_t = maxf(_page_t, 30.0)     # nae pagers in 1941
 	if _page_t <= 0.0:
 		_page_t = Game.rng.randf_range(120.0, 220.0)
 		hud.pager(PAGES[Game.rng.randi() % PAGES.size()], 6.0)
