@@ -27,21 +27,29 @@ var _whistle: AudioStreamWAV
 var _crump: AudioStreamWAV
 
 
+static var _cache: Array = []
+
+
 func _ready() -> void:
 	_rng.randomize()
 	z_index = 7
 	z_as_relative = false
+	# The sounds are made once and kept (they take a moment on a phone).
+	Game.crumb("time box: making the siren")
+	if _cache.is_empty():
+		_cache = [_siren_sound(), _drone_sound(), _whistle_sound(), _crump_sound()]
+	Game.crumb("time box: sounds ready")
 	_siren = AudioStreamPlayer.new()
-	_siren.stream = _siren_sound()
+	_siren.stream = _cache[0]
 	_siren.volume_db = -9.0
 	add_child(_siren)
 	_drone = AudioStreamPlayer.new()
-	_drone.stream = _drone_sound()
+	_drone.stream = _cache[1]
 	_drone.volume_db = -60.0
 	add_child(_drone)
 	_drone.play()
-	_whistle = _whistle_sound()
-	_crump = _crump_sound()
+	_whistle = _cache[2]
+	_crump = _cache[3]
 
 
 func sirens(on: bool) -> void:

@@ -702,6 +702,7 @@ func _add_sepia() -> void:
 ## and starts the Blitz overlay; "" brings the present back.
 func set_era(e: String) -> void:
 	era = e
+	Game.crumb("time box: era '%s'" % e)
 	if e != "":
 		for c in get_tree().get_nodes_in_group("cars"):
 			if c != Game.player.car and Game.mission_actor(c) == "":
@@ -713,11 +714,14 @@ func set_era(e: String) -> void:
 			k.queue_free()
 		Game.set_wanted(0)
 		if blitz == null:
+			Game.crumb("time box: starting the Blitz")
 			blitz = Blitz.new()
 			add_child(blitz)
 		map.window_lit = 1.7
 		map.lamp_level = 1.0
+		Game.crumb("time box: old-photo look")
 		_sepia.visible = true
+		Game.crumb("time box: redrawing the streets")
 		_redraw_tiles()
 		if radio:
 			radio.turn_off()
