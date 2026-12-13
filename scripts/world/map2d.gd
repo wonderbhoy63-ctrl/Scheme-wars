@@ -314,11 +314,283 @@ class TileNode:
 			i += 5
 		for t in _decks:
 			draw_colored_polygon(t, Map2D.code(DECK, 0.90))
+		_draw_rails()
 		_draw_roads()
 		_draw_street_bits()
+		_draw_walls()
+		_draw_furniture()
+		_draw_back_courts()
 		_draw_shadows()
 		_draw_parking()
 		_draw_shop_signs()
+
+	## Open railway track: a ballast bed, timber sleepers and two shiny rails.
+	func _draw_rails() -> void:
+		var rails: Array = data.get("rails", [])
+		if rails.is_empty():
+			return
+		var sleepers := PackedVector2Array()
+		var steel := []
+		for rl in rails:
+			var pts := _pts(rl)
+			if pts.size() < 2:
+				continue
+			draw_polyline(pts, Color(0.36, 0.34, 0.32), 3.6)
+			draw_polyline(pts, Color(0.45, 0.43, 0.4), 2.9)
+			var carry := 0.0
+			for k in pts.size() - 1:
+				var a := pts[k]
+				var e := pts[k + 1]
+				var L := a.distance_to(e)
+				if L < 0.01:
+					continue
+				var d := (e - a) / L
+				var n := d.orthogonal()
+				var u := carry
+				while u < L:
+					var c := a + d * u
+					sleepers.append(c - n * 1.25)
+					sleepers.append(c + n * 1.25)
+					u += 0.75
+				carry = u - L
+			for side in [-0.72, 0.72]:
+				var off := PackedVector2Array()
+				for k in pts.size():
+					var dd := (pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]).normalized()
+					off.append(pts[k] + dd.orthogonal() * side)
+				steel.append(off)
+		if sleepers.size() >= 2:
+			draw_multiline(sleepers, Color(0.27, 0.21, 0.16), 0.28)
+		for st in steel:
+			draw_polyline(st, Color(0.3, 0.29, 0.28), 0.2)
+			draw_polyline(st, Color(0.72, 0.72, 0.74), 0.09)
+
+	## Garden walls, railings and hedges from the map, plus bridge parapets.
+	func _draw_walls() -> void:
+		for w in data.get("walls", []):
+			var arr: Array = w
+			if arr.size() < 5:
+				continue
+			var kind := int(arr[0])
+			var pts := _pts(arr, 1)
+			if pts.size() < 2:
+				continue
+			match kind:
+				0:
+					draw_polyline(pts, Color(0.38, 0.33, 0.29), 0.55)
+					draw_polyline(pts, Color(0.6, 0.54, 0.47), 0.3)
+				1:
+					draw_polyline(pts, Color(0.13, 0.13, 0.15), 0.14)
+					var carry := 0.0
+					var posts := PackedVector2Array()
+					for k in pts.size() - 1:
+						var L := pts[k].distance_to(pts[k + 1])
+						var u := carry
+						while u < L:
+							posts.append(pts[k].lerp(pts[k + 1], u / L))
+							u += 2.5
+						carry = u - L
+					for pp in posts:
+						draw_rect(Rect2(pp - Vector2(0.1, 0.1), Vector2(0.2, 0.2)), Color(0.1, 0.1, 0.11))
+				_:
+					draw_polyline(pts, Color(0.12, 0.22, 0.1), 1.3)
+					draw_polyline(pts, Color(0.2, 0.34, 0.15), 0.9)
+					var carry2 := 0.0
+					for k in pts.size() - 1:
+						var L2 := pts[k].distance_to(pts[k + 1])
+						var u2 := carry2
+						while u2 < L2:
+							var hp := pts[k].lerp(pts[k + 1], u2 / L2)
+							draw_circle(hp, 0.45, Color(0.24, 0.4, 0.18, 0.8))
+							u2 += 1.1
+						carry2 = u2 - L2
+		var pa: Array = data.get("parapets", [])
+		var i := 0
+		while i + 3 < pa.size():
+			var a := Vector2(pa[i], pa[i + 1]) * 0.1
+			var e := Vector2(pa[i + 2], pa[i + 3]) * 0.1
+			draw_line(a, e, Color(0.42, 0.4, 0.38), 0.7)
+			draw_line(a, e, Color(0.66, 0.63, 0.58), 0.35)
+			i += 4
+
+	## Street furniture from the map: lamp posts, traffic lights, bus shelters,
+	## benches and bollards.
+	func _draw_furniture() -> void:
+		var d := data
+		var lp: Array = d.get("lamps", [])
+		var i := 0
+		while i + 1 < lp.size():
+			var p := Vector2(lp[i], lp[i + 1]) * 0.1
+			draw_circle(p, 0.2, Color(0.12, 0.13, 0.14))
+			draw_line(p, p + Vector2(0.0, -1.1), Color(0.2, 0.21, 0.22), 0.14)
+			draw_rect(Rect2(p + Vector2(-0.22, -1.3), Vector2(0.44, 0.3)), Color(0.25, 0.26, 0.27))
+			i += 2
+		# Traffic lights: the node sits on the road, so paint a pedestrian
+		# crossing (studs and stop lines) and put the lights on the kerbs.
+		var sg: Array = d.get("signals", [])
+		i = 0
+		while i + 2 < sg.size():
+			var p2 := Vector2(sg[i], sg[i + 1]) * 0.1
+			var yaw := float(sg[i + 2]) * 0.01
+			var hw := _road_half_width(p2)
+			var dir := _near_dir if _near_dir != Vector2.ZERO else Vector2(-sin(yaw), -cos(yaw))
+			var across := dir.orthogonal()
+			i += 3
+			if hw <= 0.0:
+				continue
+			var white := Color(0.9, 0.9, 0.86, 0.85)
+			for side in [-1.3, 1.3]:
+				var u := -hw + 0.3
+				while u < hw - 0.2:
+					var sp: Vector2 = p2 + dir * side + across * u
+					draw_rect(Rect2(sp - Vector2(0.14, 0.14), Vector2(0.28, 0.28)), white)
+					u += 0.6
+			draw_line(p2 + dir * 3.6, p2 + dir * 3.6 + across * hw, white, 0.3)
+			draw_line(p2 - dir * 3.6, p2 - dir * 3.6 - across * hw, white, 0.3)
+			for sd in [-1.0, 1.0]:
+				var pole: Vector2 = p2 + across * (hw + 0.7) * sd + dir * 1.9 * sd
+				draw_circle(pole, 0.16, Color(0.1, 0.1, 0.1))
+				_obox(pole, atan2(dir.y, dir.x), Vector2(0.18, 0.38), Color(0.08, 0.08, 0.09))
+				draw_circle(pole - dir * 0.22 * sd, 0.09, Color(0.6, 0.12, 0.1))
+				draw_circle(pole + dir * 0.22 * sd, 0.09, Color(0.15, 0.5, 0.2))
+		var bs: Array = d.get("bus", [])
+		i = 0
+		while i + 2 < bs.size():
+			var p3 := Vector2(bs[i], bs[i + 1]) * 0.1
+			var yaw2 := float(bs[i + 2]) * 0.01
+			var rd := Vector2(-sin(yaw2), -cos(yaw2))
+			var ang := atan2(rd.y, rd.x)
+			_obox(p3, ang, Vector2(1.8, 0.75), Color(0.15, 0.16, 0.18))
+			_obox(p3, ang, Vector2(1.65, 0.6), Color(0.55, 0.68, 0.75, 0.85))
+			i += 3
+		var bn: Array = d.get("bench", [])
+		i = 0
+		while i + 2 < bn.size():
+			var p4 := Vector2(bn[i], bn[i + 1]) * 0.1
+			var yaw3 := float(bn[i + 2]) * 0.01
+			_obox(p4, yaw3, Vector2(0.85, 0.3), Color(0.33, 0.22, 0.13))
+			_obox(p4, yaw3, Vector2(0.8, 0.08), Color(0.45, 0.31, 0.19))
+			i += 3
+		var bl: Array = d.get("bollard", [])
+		i = 0
+		while i + 1 < bl.size():
+			var p5 := Vector2(bl[i], bl[i + 1]) * 0.1
+			draw_circle(p5, 0.16, Color(0.1, 0.1, 0.11))
+			draw_circle(p5, 0.08, Color(0.75, 0.75, 0.7))
+			i += 2
+
+	## Tenement back courts: the bin store against the back wall and a washing
+	## line strung between two poles, on the green behind the close.
+	func _draw_back_courts() -> void:
+		# Streets (with their pavements) as boxes + polylines, to keep the
+		# bins aff the road.
+		var streets: Array = []
+		for r in data.get("roads", []):
+			var pts := _pts(r, 2)
+			if pts.size() < 2:
+				continue
+			var hw := float(r[1]) * 0.05 + (2.6 if int(r[0]) < 7 else 1.2)
+			var bx := Rect2(pts[0], Vector2.ZERO)
+			for q in pts:
+				bx = bx.expand(q)
+			streets.append([bx.grow(hw), pts, hw])
+		var bin_cols := [Color(0.16, 0.36, 0.2), Color(0.16, 0.36, 0.2), Color(0.18, 0.3, 0.62), Color(0.45, 0.3, 0.16), Color(0.42, 0.22, 0.5), Color(0.12, 0.12, 0.13)]
+		var cloth := [Color(0.9, 0.9, 0.88), Color(0.75, 0.2, 0.2), Color(0.2, 0.4, 0.75), Color(0.95, 0.8, 0.3), Color(0.15, 0.5, 0.3), Color(0.85, 0.55, 0.7)]
+		var done := 0
+		for b in data.get("bldg", []):
+			if done > 40:
+				break
+			if not b.has("i"):
+				continue
+			var hh := float(b.get("h", 90)) * 0.1
+			if hh < 8.0 or hh > 22.0:
+				continue
+			var poly := _pts(b.p)
+			if poly.size() < 4:
+				continue
+			var nin := _inward(poly, true)
+			for k in poly.size():
+				var a := poly[k]
+				var e := poly[(k + 1) % poly.size()]
+				var L := a.distance_to(e)
+				if L < 12.0:
+					continue
+				var out := -nin[k]
+				var dir := (e - a) / L
+				var mid := (a + e) * 0.5
+				var probe := mid + out * 7.0
+				if probe.x < 0.0 or probe.y < 0.0 or probe.x > TILE or probe.y > TILE:
+					continue
+				if building_at(probe, 0.5) or building_at(mid + out * 3.0, 0.2) or water_at(probe):
+					continue
+				var on_street := false
+				for st in streets:
+					var sb: Rect2 = st[0]
+					if not sb.has_point(probe):
+						continue
+					var sp: PackedVector2Array = st[1]
+					for j in sp.size() - 1:
+						var cp2 := Geometry2D.get_closest_point_to_segment(probe, sp[j], sp[j + 1])
+						if cp2.distance_to(probe) < float(st[2]) + 1.5:
+							on_street = true
+							break
+					if on_street:
+						break
+				if on_street:
+					continue
+				var seed := int(absf(mid.x * 17.0 + mid.y * 31.0))
+				# Bin store: a row o' wheelie bins against the wall.
+				var nb := 3 + seed % 3
+				var start := mid - dir * (nb * 0.4) + out * 2.2
+				for j in nb:
+					var bc: Color = bin_cols[(seed + j * 7) % bin_cols.size()]
+					var c := start + dir * (j * 0.8)
+					var q := PackedVector2Array([c - dir * 0.33 - out * 0.38, c + dir * 0.33 - out * 0.38, c + dir * 0.33 + out * 0.38, c - dir * 0.33 + out * 0.38])
+					draw_colored_polygon(q, bc)
+					draw_line(c - dir * 0.33 - out * 0.3, c + dir * 0.33 - out * 0.3, bc.darkened(0.4), 0.12)
+				# Washing line between two poles, wi' whatever's oot.
+				if seed % 3 != 0:
+					var p0 := mid + out * 6.5 - dir * 3.5
+					var p1 := mid + out * 6.5 + dir * 3.5
+					if not building_at(p0, 0.3) and not building_at(p1, 0.3):
+						draw_line(p0, p1, Color(0.85, 0.85, 0.85, 0.7), 0.05)
+						draw_circle(p0, 0.12, Color(0.3, 0.3, 0.3))
+						draw_circle(p1, 0.12, Color(0.3, 0.3, 0.3))
+						var u := 0.7
+						var ci := seed
+						while u < 6.4:
+							var cc: Color = cloth[ci % cloth.size()]
+							var w := 0.35 + float((ci * 13) % 5) * 0.12
+							var cp := p0 + dir * u
+							draw_colored_polygon(PackedVector2Array([cp, cp + dir * w, cp + dir * w + out * 0.18, cp + out * 0.18]), cc)
+							u += w + 0.25
+							ci += 3
+				done += 1
+				break
+
+	## Half-width of the road nearest p (0 if there isn't one close by).
+	func _road_half_width(p: Vector2) -> float:
+		var best := 6.0
+		var hw := 0.0
+		for r in data.get("roads", []):
+			if int(r[0]) >= 7:
+				continue
+			var pts := _pts(r, 2)
+			for j in pts.size() - 1:
+				var dd := Geometry2D.get_closest_point_to_segment(p, pts[j], pts[j + 1]).distance_to(p)
+				if dd < best:
+					best = dd
+					hw = float(r[1]) * 0.05
+					_near_dir = (pts[j + 1] - pts[j]).normalized()
+		return hw
+
+	var _near_dir := Vector2.RIGHT
+
+	## A small box turned to an angle (half-size hs), drawn flat on the ground.
+	func _obox(c: Vector2, yaw: float, hs: Vector2, col: Color) -> void:
+		var f := Vector2(cos(yaw), sin(yaw))
+		var n := f.orthogonal()
+		draw_colored_polygon(PackedVector2Array([c - f * hs.x - n * hs.y, c + f * hs.x - n * hs.y, c + f * hs.x + n * hs.y, c - f * hs.x + n * hs.y]), col)
 
 	func _draw_roads() -> void:
 		var roads: Array = data.get("roads", [])
@@ -504,58 +776,60 @@ class TileNode:
 			var h := clampf(float(b.get("h", 90)) * 0.1, 3.0, 45.0)
 			var c: Array = b.get("c", [150, 120, 100])
 			var base := Color8(int(c[0]), int(c[1]), int(c[2]))
+			var rings := _rings(poly, b.get("n", []))
 			# Walls: a quad per edge, shaded by which way it faces.
-			for k in poly.size():
-				var a := poly[k]
-				var e := poly[(k + 1) % poly.size()]
-				var n := (e - a).orthogonal().normalized()
-				var lit := 0.62 + 0.25 * n.dot(Vector2(0.3, 0.95).normalized())
-				var wc := base * lit
-				wc.a = 1.0
-				var top := wc.lightened(0.04)
-				var L := a.distance_to(e)
-				for v in [[a, 0.0, wc, 0.0], [e, 0.0, wc, L], [e, h, top, L], [a, 0.0, wc, 0.0], [e, h, top, L], [a, h, top, 0.0]]:
-					verts.append(v[0])
-					uvs.append(Vector2(v[1], v[3]))
-					cols.append(v[2])
-			roofs.append([poly, b.get("t", []), h, base])
+			for ring in rings:
+				var rp: PackedVector2Array = ring
+				for k in rp.size():
+					var a := rp[k]
+					var e := rp[(k + 1) % rp.size()]
+					var n := (e - a).orthogonal().normalized()
+					var lit := 0.62 + 0.25 * n.dot(Vector2(0.3, 0.95).normalized())
+					var wc := base * lit
+					wc.a = 1.0
+					var top := wc.lightened(0.04)
+					var L := a.distance_to(e)
+					for v in [[a, 0.0, wc, 0.0], [e, 0.0, wc, L], [e, h, top, L], [a, 0.0, wc, 0.0], [e, h, top, L], [a, h, top, 0.0]]:
+						verts.append(v[0])
+						uvs.append(Vector2(v[1], v[3]))
+						cols.append(v[2])
+			roofs.append([poly, b.get("t", []), h, base, rings, float(b.get("i", 0)) * 0.1, float(b.get("r", 0)) * 0.1, int(b.get("s", 90))])
 		# Roofs last so they sit over the walls.
 		for r in roofs:
 			var poly: PackedVector2Array = r[0]
 			var tri: Array = r[1]
 			var h: float = r[2]
 			var base: Color = r[3]
+			var rings: Array = r[4]
+			var inset: float = r[5]
+			var rise: float = r[6]
+			var style: int = r[7]
 			var rc := base.lerp(Color(0.33, 0.32, 0.33), 0.55) if h < 22.0 else base.lerp(Color(0.5, 0.5, 0.52), 0.4)
 			if tri.is_empty():
 				tri = Array(Geometry2D.triangulate_polygon(poly))
+			var pitched := inset > 0.0
+			# The flat part (or, on a pitched roof, the ridge between the slopes).
+			var top_h := h + (rise if pitched else 0.0)
 			for idx in tri:
 				if int(idx) >= poly.size():
 					continue
 				verts.append(poly[int(idx)])
-				uvs.append(Vector2(h, -1.0))
-				cols.append(rc)
-			# Parapet: a lighter rim round the roof edge so each block reads crisply.
-			var area := 0.0
-			for k in poly.size():
-				var q0 := poly[k]
-				var q1 := poly[(k + 1) % poly.size()]
-				area += q0.x * q1.y - q1.x * q0.y
-			var sgn := 1.0 if area > 0.0 else -1.0
-			var rim := minf(0.7, 0.12 * h + 0.25)
-			var pc := rc.lightened(0.22)
-			for k in poly.size():
-				var a0 := poly[k]
-				var e0 := poly[(k + 1) % poly.size()]
-				if a0.distance_squared_to(e0) < 0.25:
-					continue
-				var inn := (e0 - a0).orthogonal().normalized() * rim * sgn
-				for v in [a0, e0, e0 + inn, a0, e0 + inn, a0 + inn]:
-					verts.append(v)
-					uvs.append(Vector2(h, -4.0))
-					cols.append(pc)
+				uvs.append(Vector2(top_h, -1.0))
+				cols.append(rc.lightened(0.06) if pitched else rc)
+			if pitched:
+				# Slopes run in from every wall until they meet at the ridge
+				# (area / perimeter is about half the depth of a long block).
+				var per := 0.0
+				for k in poly.size():
+					per += poly[k].distance_to(poly[(k + 1) % poly.size()])
+				var w := clampf(0.92 * absf(_signed_area(poly)) * 0.5 / maxf(per, 1.0), inset, 7.5)
+				_hip_roof(verts, cols, uvs, rings, h, maxf(rise, w * 0.45), w, rc)
+			else:
+				_parapet(verts, cols, uvs, rings, h, rc)
+				_roof_clutter(verts, cols, uvs, poly, h, rc, style)
 			# Tenement-height roofs get a pair o' chimney stacks.
 			if h >= 9.0 and h <= 24.0 and poly.size() >= 4:
-				_chimneys(verts, cols, uvs, poly, h, base, smokes)
+				_chimneys(verts, cols, uvs, poly, top_h if pitched else h, base, smokes)
 		if verts.is_empty():
 			return
 		var arr := []
@@ -629,6 +903,187 @@ class TileNode:
 			cols.append(col)
 
 	## Two chimney stacks along the roof's longest side, wi' pots on top.
+	## Splits a building's points into its rings (outline first, then courtyards).
+	static func _rings(poly: PackedVector2Array, n: Array) -> Array:
+		if n.size() <= 1:
+			return [poly]
+		var out: Array = []
+		var at := 0
+		for cnt in n:
+			var k := int(cnt)
+			if k >= 3 and at + k <= poly.size():
+				out.append(poly.slice(at, at + k))
+			at += k
+		return out if not out.is_empty() else [poly]
+
+	static func _signed_area(rp: PackedVector2Array) -> float:
+		var area := 0.0
+		for k in rp.size():
+			var q0 := rp[k]
+			var q1 := rp[(k + 1) % rp.size()]
+			area += q0.x * q1.y - q1.x * q0.y
+		return area
+
+	## Inward normals for each edge of a ring (index k = edge k -> k+1).
+	static func _inward(rp: PackedVector2Array, outer: bool) -> PackedVector2Array:
+		var sgn := -1.0 if _signed_area(rp) > 0.0 else 1.0
+		if not outer:
+			sgn = -sgn
+		var out := PackedVector2Array()
+		for k in rp.size():
+			var ed := rp[(k + 1) % rp.size()] - rp[k]
+			out.append(ed.orthogonal().normalized() * sgn if ed.length_squared() > 0.0001 else Vector2.ZERO)
+		return out
+
+	## A slated hip roof: one sloping face per wall, mitred where they meet, so
+	## the hips and ridge come out by themselves. Faces turned to the sun are
+	## lighter; the ridge sits higher, so it leans further like a real roof.
+	static func _hip_roof(verts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array, rings: Array, h: float, rise: float, w: float, rc: Color) -> void:
+		var sun := Vector2(-0.55, -0.75).normalized()
+		for ri in rings.size():
+			var rp: PackedVector2Array = rings[ri]
+			var m := rp.size()
+			if m < 3:
+				continue
+			var nin := _inward(rp, ri == 0)
+			var off := PackedVector2Array()
+			off.resize(m)
+			for k in m:
+				var n1 := nin[(k - 1 + m) % m]
+				var n2 := nin[k]
+				var bis := n1 + n2
+				if bis.length_squared() < 0.0001:
+					bis = n2
+				bis = bis.normalized()
+				var d := maxf(bis.dot(n2), 0.4)
+				off[k] = bis * minf(w / d, w * 2.2)
+			for k in m:
+				var a := rp[k]
+				var e := rp[(k + 1) % m]
+				if a.distance_squared_to(e) < 0.04:
+					continue
+				var face := -nin[k]
+				var shade := 0.78 + 0.42 * face.dot(sun)
+				var fc := Color(rc.r * shade, rc.g * shade, rc.b * shade)
+				var ridge := fc.lightened(0.05)
+				var a2 := a + off[k]
+				var e2 := e + off[(k + 1) % m]
+				for v in [[a, h, fc], [e, h, fc], [e2, h + rise, ridge], [a, h, fc], [e2, h + rise, ridge], [a2, h + rise, ridge]]:
+					verts.append(v[0])
+					uvs.append(Vector2(v[1], -1.0))
+					cols.append(v[2])
+				# Dark gutter line along the eaves.
+				var g := nin[k] * 0.22
+				for v2 in [a, e, e + g, a, e + g, a + g]:
+					verts.append(v2)
+					uvs.append(Vector2(h + 0.02, -3.0))
+					cols.append(fc.darkened(0.35))
+
+	## Flat roofs: a lighter parapet round the edge so each block reads crisply.
+	static func _parapet(verts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array, rings: Array, h: float, rc: Color) -> void:
+		var rim := minf(0.7, 0.12 * h + 0.25)
+		var pc := rc.lightened(0.22)
+		for ri in rings.size():
+			var rp: PackedVector2Array = rings[ri]
+			var nin := _inward(rp, ri == 0)
+			for k in rp.size():
+				var a0 := rp[k]
+				var e0 := rp[(k + 1) % rp.size()]
+				if a0.distance_squared_to(e0) < 0.25:
+					continue
+				var inn := nin[k] * rim
+				for v in [a0, e0, e0 + inn, a0, e0 + inn, a0 + inn]:
+					verts.append(v)
+					uvs.append(Vector2(h, -4.0))
+					cols.append(pc)
+
+	## A box sitting on a roof (aircon, plant room, lift housing).
+	static func _box(verts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array, c: Vector2, dir: Vector2, hx: float, hy: float, h0: float, h1: float, col: Color) -> void:
+		var side := dir.orthogonal()
+		var q := [c - dir * hx - side * hy, c + dir * hx - side * hy, c + dir * hx + side * hy, c - dir * hx + side * hy]
+		for k in 4:
+			var a: Vector2 = q[k]
+			var e: Vector2 = q[(k + 1) % 4]
+			var n := (e - a).orthogonal().normalized()
+			var wc := col * (0.7 + 0.2 * n.dot(Vector2(0.3, 0.95).normalized()))
+			wc.a = 1.0
+			for v in [[a, h0], [e, h0], [e, h1], [a, h0], [e, h1], [a, h1]]:
+				verts.append(v[0])
+				uvs.append(Vector2(v[1], -3.0))
+				cols.append(wc)
+		for idx in [0, 1, 2, 0, 2, 3]:
+			verts.append(q[idx])
+			uvs.append(Vector2(h1, -3.0))
+			cols.append(col.lightened(0.08))
+
+	## Flat-roof clutter: aircon units, vents, a plant room on tall blocks, and
+	## rows of skylights on the big sheds.
+	static func _roof_clutter(verts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array, poly: PackedVector2Array, h: float, rc: Color, style: int) -> void:
+		var area := absf(_signed_area(poly)) * 0.5
+		if area < 120.0:
+			return
+		var best := 0.0
+		var dir := Vector2.RIGHT
+		var bb := Rect2(poly[0], Vector2.ZERO)
+		for k in poly.size():
+			bb = bb.expand(poly[k])
+			var ed := poly[(k + 1) % poly.size()] - poly[k]
+			if ed.length() > best:
+				best = ed.length()
+				dir = ed / best
+		var side := dir.orthogonal()
+		var seed := int(absf(poly[0].x * 13.0 + poly[0].y * 7.0))
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed
+		# Big low sheds: skylight strips across the roof.
+		if style <= 20 and area > 900.0 and h < 16.0:
+			var c0 := bb.get_center()
+			var span := bb.size.length()
+			var t := -span * 0.5
+			while t < span * 0.5:
+				var mid := c0 + side * t
+				var line := PackedVector2Array([mid - dir * span, mid + dir * span])
+				for seg in Geometry2D.intersect_polyline_with_polygon(line, poly):
+					var sp: PackedVector2Array = seg
+					if sp.size() < 2 or sp[0].distance_to(sp[1]) < 6.0:
+						continue
+					var d := (sp[1] - sp[0]).normalized()
+					var L := sp[0].distance_to(sp[1]) - 4.0
+					var hw := side * 0.75
+					var sky := Color(0.47, 0.54, 0.6)
+					var u := 0.0
+					while u + 2.6 <= L:
+						var p0 := sp[0] + d * (2.0 + u)
+						var p1 := p0 + d * 2.6
+						for v in [p0 - hw, p1 - hw, p1 + hw, p0 - hw, p1 + hw, p0 + hw]:
+							verts.append(v)
+							uvs.append(Vector2(h + 0.05, -4.0))
+							cols.append(sky)
+						u += 4.0
+				t += 7.0
+		var units := clampi(int(area / 260.0), 1, 7)
+		var tries := 0
+		while units > 0 and tries < 30:
+			tries += 1
+			var p := Vector2(rng.randf_range(bb.position.x, bb.end.x), rng.randf_range(bb.position.y, bb.end.y))
+			var hx := rng.randf_range(0.6, 1.1)
+			var hy := rng.randf_range(0.45, 0.8)
+			var ok := true
+			for corner in [p + (dir * hx + side * hy) * 1.8, p + (-dir * hx + side * hy) * 1.8, p + (dir * hx - side * hy) * 1.8, p - (dir * hx + side * hy) * 1.8]:
+				if not Geometry2D.is_point_in_polygon(corner, poly):
+					ok = false
+					break
+			if not ok:
+				continue
+			units -= 1
+			var grey := Color(0.56, 0.57, 0.58) if rng.randf() < 0.7 else Color(0.46, 0.47, 0.49)
+			_box(verts, cols, uvs, p, dir, hx, hy, h, h + rng.randf_range(0.5, 1.1), grey)
+		# A plant room / lift housing on taller blocks.
+		if h > 16.0 and area > 300.0:
+			var c1 := bb.get_center()
+			if Geometry2D.is_point_in_polygon(c1, poly):
+				_box(verts, cols, uvs, c1 + dir * 2.0, dir, 2.4, 1.8, h, h + 2.6, rc.darkened(0.1))
+
 	static func _chimneys(verts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array, poly: PackedVector2Array, h: float, base: Color, out: Array) -> void:
 		var best := 0.0
 		var dir := Vector2.RIGHT
@@ -684,12 +1139,14 @@ class TileNode:
 		body.collision_mask = 0
 		add_child(body)
 		for b in data.get("bldg", []):
-			var poly := _pts(b.p)
-			if poly.size() < 3:
+			var all := _pts(b.p)
+			if all.size() < 3:
 				continue
 			# Outline only: no convex splitting (fast, never fails on odd shapes).
-			var cp := CollisionPolygon2D.new()
-			cp.build_mode = CollisionPolygon2D.BUILD_SEGMENTS
-			poly.append(poly[0])
-			cp.polygon = poly
-			body.add_child(cp)
+			for ring in _rings(all, b.get("n", [])):
+				var poly: PackedVector2Array = ring
+				var cp := CollisionPolygon2D.new()
+				cp.build_mode = CollisionPolygon2D.BUILD_SEGMENTS
+				poly.append(poly[0])
+				cp.polygon = poly
+				body.add_child(cp)

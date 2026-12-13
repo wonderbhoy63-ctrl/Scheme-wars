@@ -64,6 +64,22 @@ void fragment() {
 			col = col * (0.82 + 0.35 * m) * (0.92 + 0.12 * clump);
 			col = mix(col, col * vec3(1.25, 1.2, 0.8), fleck * 0.35);
 			col = mix(col, vec3(0.36, 0.33, 0.22), smoothstep(0.78, 0.9, fbm(w * 0.07 + 3.0)) * 0.35);  // worn paths
+			// The cooncil's mower: broad light/dark stripes in mown patches,
+			// running a different way in each bit o' park.
+			vec2 cell = floor(w / 90.0);
+			float ang = hash(cell) * 3.1416;
+			vec2 dir = vec2(cos(ang), sin(ang));
+			float mown = smoothstep(0.42, 0.58, noise(w * 0.011 + 21.0));
+			float stripe = step(0.5, fract(dot(w, dir) / 5.0));
+			col *= 1.0 + mown * (stripe - 0.5) * 0.12;
+			// Rough grass where it isnae mown: darker tufts.
+			col *= 1.0 - (1.0 - mown) * step(0.8, noise(w * 1.7 + 5.0)) * 0.12;
+			// Daisies and dandelions in drifts.
+			float drift = smoothstep(0.62, 0.8, noise(w * 0.09 + 13.0));
+			float fl = fract(sin(dot(floor(w * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
+			float flower = step(0.965, fl) * drift;
+			vec3 petal = fl > 0.985 ? vec3(0.95, 0.82, 0.2) : vec3(0.92, 0.92, 0.88);
+			col = mix(col, petal, flower * 0.85 * (1.0 - 0.6 * night));
 			col = wet_it(col, w, 0.35);
 		} else if (is_code(a, 0.98)) {
 			// Water: two drifting swells, glints, darker in the middle o' the Clyde.
