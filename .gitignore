@@ -1,3 +1,7 @@
-twin/loose_ends.json
-__pycache__/
+# Private twin files - personal details stay off GitHub
 twin/profile.json
+twin/memory.md
+twin/loose_ends.json
+twin/last_session.json
+__pycache__/
+.pytest_cache/
