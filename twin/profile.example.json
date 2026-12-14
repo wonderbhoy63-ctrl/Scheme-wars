@@ -1,0 +1,59 @@
+{
+  "$schema": "claude-user-context-v1",
+  "user_profile": {
+    "identity": {
+      "preferred_name": "...",
+      "age": 0,
+      "location": "...",
+      "cultural_identity": "...",
+      "family_role": "..."
+    },
+    "neurodivergence_and_support_needs": {
+      "condition": "...",
+      "primary_ai_role": [
+        "..."
+      ],
+      "paralysis_breakers": [
+        "..."
+      ]
+    },
+    "professional_expertise": {
+      "current_role": "...",
+      "prior_experience": "...",
+      "core_competencies": [
+        "..."
+      ]
+    },
+    "values_and_ethics": {
+      "core_principles": [
+        "..."
+      ],
+      "decision_making_model": {
+        "emergency_and_overwhelm_rule": "...",
+        "planning_style": "...",
+        "ai_advice_expectation": "..."
+      }
+    },
+    "communication_style": {
+      "voice": "...",
+      "humour": "...",
+      "banned_patterns": [
+        "..."
+      ],
+      "formatting_preferences": [
+        "..."
+      ]
+    },
+    "interests_and_mental_models": {
+      "endurance_and_fitness": [
+        "..."
+      ],
+      "travel_and_quests": [
+        "..."
+      ],
+      "creative_and_pop_culture": [
+        "..."
+      ]
+    }
+  }
+}

@@ -17,6 +17,12 @@ import anthropic
 MODEL = "claude-opus-5-5"
 HERE = Path(__file__).resolve().parent
 PERSONA = (HERE / "persona.md").read_text(encoding="utf-8")
+PROFILE_FILE = HERE / "profile.json"  # private, git-ignored: copy profile.example.json to start
+if PROFILE_FILE.exists():
+    PERSONA += (
+        "\n\n# WHO CHRIS IS (background - use it to tailor advice, don't recite it back)\n"
+        + PROFILE_FILE.read_text(encoding="utf-8")
+    )
 ENDS_FILE = HERE / "loose_ends.json"
 
 TOOLS = [
