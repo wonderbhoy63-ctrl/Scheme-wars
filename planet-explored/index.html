@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planet explored</title>
+<meta name="claude:search" content="A private, in-browser app that reads your Google Maps Timeline or Location History export and works out what percentage of the Earth's surface, of its land and of each country you have been to. Drop in a Takeout zip, Records.json or the newer on-device Timeline.json and see every place you have stood painted on a world map, with a year-by-year chart of new ground covered. Like a travel map or a 'been there' scratch map, built from real GPS history.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--sea:light-dark(#bfe3ee,#0d1c24);--land:light-dark(#fbfbf2,#1b3039);--been:light-dark(#f6d9e6,#4a1d35);
+--ink:light-dark(#13242e,#e4eef1);--soft:light-dark(#4b5f69,#9fb4bc);--brown:light-dark(#a8551b,#d98a4f);
+--mag:light-dark(#d6127e,#ff4fa8);--panel:light-dark(#fbfbf2,#12252e);--line:light-dark(#d9d3bf,#2b4552);--bg:light-dark(#fbfbf2,#0f2029)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.05;margin:0}
+h2{font-size:clamp(24px,3vw,34px);margin-bottom:14px}
+button,label.btn{font:600 16px/1 Overpass,system-ui,sans-serif;min-height:44px;padding:12px 18px;border-radius:6px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button.ghost{background:transparent;color:var(--ink)}
+button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px max(5vw,16px);border-bottom:2px solid var(--brown)}
+header h1{font-size:22px}
+header .acts{display:flex;gap:8px;flex-wrap:wrap}
+#stage{position:relative;background:var(--sea);height:clamp(380px,66vh,760px)}
+#map{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+#map:active{cursor:grabbing}
+#legend{position:absolute;left:max(2vw,12px);top:16px;width:min(380px,calc(100% - 24px));background:var(--panel);border:2px solid var(--brown);border-radius:4px;padding:18px 20px;box-shadow:4px 4px 0 color-mix(in srgb,var(--brown) 30%,transparent)}
+#legend .k{font-size:14px;color:var(--soft)}
+#pct{font-size:min(56px,calc(470px / var(--len,8)));font-weight:800;line-height:1;color:var(--mag);margin:4px 0 2px;font-variant-numeric:tabular-nums}
+#sub{font-size:15px;margin:6px 0 12px}
+#figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:12px 0;padding-top:12px;border-top:1px solid var(--line)}
+#figs b{display:block;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+#figs span{font-size:13px;color:var(--soft)}
+.seg{display:flex;border:2px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;background:transparent;color:var(--ink);padding:10px 4px;justify-content:center;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#tag{display:inline-block;font-size:13px;background:var(--brown);color:#fff;padding:2px 8px;border-radius:3px;margin-bottom:8px}
+#zoomer{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}
+#zoomer button{width:44px;justify-content:center;padding:0;font-size:22px;background:var(--panel);color:var(--ink)}
+#drop{border:2px dashed var(--brown);border-radius:6px;padding:22px;display:grid;gap:14px;background:color-mix(in srgb,var(--brown) 6%,transparent)}
+#drop.over{background:color-mix(in srgb,var(--mag) 14%,transparent);border-color:var(--mag)}
+#prog{height:10px;background:var(--line);border-radius:5px;overflow:hidden;display:none}
+#prog i{display:block;height:100%;width:0;background:var(--mag)}
+#status{font-size:15px;color:var(--soft);min-height:1.5em}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:clamp(24px,4vw,56px)}
+ol.how{padding-left:20px;margin:0}ol.how li{margin-bottom:6px}
+.note{font-size:14px;color:var(--soft)}
+.rows{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.row .bar{height:18px;background:color-mix(in srgb,var(--brown) 12%,transparent);border-radius:2px;overflow:hidden}
+.row .bar i{display:block;height:100%;background:var(--brown)}
+.row .bar i.m{background:var(--mag)}
+.row .v{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.row.c{cursor:pointer;border-radius:4px}.row.c:hover{background:color-mix(in srgb,var(--mag) 8%,transparent)}
+.row.c:focus-visible{outline:3px solid var(--mag)}
+#years .row{grid-template-columns:3.2em minmax(0,1fr) auto}
+.alt{background:color-mix(in srgb,var(--sea) 45%,var(--bg))}
+a{color:var(--mag)}
+footer{font-size:14px;color:var(--soft)}
+#swatch span{display:none}
+@media(max-width:700px){#stage{height:auto;display:flex;flex-direction:column}#map{height:max(280px,64vw)}#legend{position:static;width:auto;border:0;border-top:2px solid var(--brown);border-radius:0;box-shadow:none}#zoomer{top:12px;bottom:auto;flex-direction:row}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Planet explored</h1>
+  <div class="acts">
+    <label class="btn" for="file">Load my location data<input id="file" type="file" multiple accept=".json,.zip,application/json,application/zip" hidden></label>
+    <button class="ghost" id="clear" type="button" hidden>Clear</button>
+  </div>
+</header>
+
+<section id="stage" aria-label="World map of everywhere you have been">
+  <canvas id="map"></canvas>
+  <div id="legend">
+    <span id="tag">Sample travels — load yours to replace them</span>
+    <div class="k">You've been to</div>
+    <div id="pct">–</div>
+    <div class="k">of the planet's surface</div>
+    <p id="sub"></p>
+    <div class="seg" role="group" aria-label="What counts as having been somewhere">
+      <button type="button" data-s="0.1">100 m</button><button type="button" data-s="1">1 km</button><button type="button" data-s="10">10 km</button><button type="button" data-s="100">100 km</button>
+    </div>
+    <div id="figs"></div>
+  </div>
+  <div id="zoomer"><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button><button type="button" id="zreset" aria-label="Show whole world" style="font-size:15px">⤢</button></div>
+</section>
+
+<section class="band">
+  <div class="wrap cols">
+    <div>
+      <h2>Your data never leaves this page</h2>
+      <div id="drop">
+        <div>Drop your export here: a whole Google Takeout <b>.zip</b>, <b>Records.json</b>, the monthly <b>Semantic Location History</b> files, or the newer on-device <b>Timeline.json</b> / <b>location-history.json</b>. Add several at once to combine old and new history.</div>
+        <div><label class="btn" for="file2">Choose files<input id="file2" type="file" multiple accept=".json,.zip,application/json,application/zip" hidden></label></div>
+        <div id="prog"><i></i></div>
+        <div id="status" aria-live="polite"></div>
+      </div>
+      <p class="note">Files are read inside your browser, piece by piece, so exports of several hundred MB work. Nothing is uploaded; the page has no server to send it to. Your parsed points are kept in this browser only, so the map is here next time; Clear removes them.</p>
+      <label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="acc" checked style="width:20px;height:20px"> Ignore rough fixes (accuracy worse than 1 km)</label>
+    </div>
+    <div>
+      <h2>Getting your full history</h2>
+      <p style="margin-top:0">Google keeps the oldest history in different places depending on when it was recorded. To go back as far as possible, load all of these you have:</p>
+      <ol class="how">
+        <li><b>Android</b>: Settings → Location → Location services → Timeline → <i>Export Timeline data</i>. Saves <b>Timeline.json</b>, everything still on the phone.</li>
+        <li><b>iPhone</b>: Google Maps → your profile → Settings → Personal content → <i>Export Timeline data</i>. Saves <b>location-history.json</b>.</li>
+        <li><b>Older history</b>: <a href="https://takeout.google.com/">takeout.google.com</a>, select only <i>Location History (Timeline)</i>, then drop the .zip in whole. Google moved Timeline onto phones in 2024, so this works only if it was still kept in your account or you saved a Takeout before then; look for an old download too.</li>
+        <li><b>Encrypted cloud backup</b>: if Timeline backup was on, restoring it on a new phone brings back history from before that phone, which you can then export as in step 1 or 2.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap cols">
+    <div>
+      <h2 id="yh">New ground each year</h2>
+      <p class="note" id="yn" style="margin-top:-6px">Area first visited that year, at the scale chosen above. Running total of the planet on the right.</p>
+      <div class="rows" id="years"></div>
+    </div>
+    <div>
+      <h2 id="ch">Countries</h2>
+      <p class="note" style="margin-top:-6px">Share of each country's area you've covered. Tap a country to fly there.</p>
+      <div class="rows" id="countries"></div>
+    </div>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">How it works: the Earth is cut into equal-area squares of the size you pick (100 m, 1 km, 10 km or 100 km on a side). Any square containing a recorded GPS fix counts as visited, and the percentage is visited squares ÷ all squares. Earth's surface is about 510.1 million km², its land about 148.9 million km². Borders: Natural Earth 1:50m, via world-atlas; points within a few km of a coast are given to the nearest country. Gaps between fixes (fast travel, flights, phone off) are not filled in.</div></footer>
+
+<div id="swatch" aria-hidden="true"><span style="color:var(--sea)"></span><span style="color:var(--land)"></span><span style="color:var(--been)"></span><span style="color:var(--ink)"></span><span style="color:var(--brown)"></span><span style="color:var(--mag)"></span><span style="color:var(--line)"></span></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson-client/3.1.0/topojson-client.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+const R=6371.0088, EARTH=4*Math.PI*R*R, LAND=148.94e6;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const fmt=(n,d=0)=>n.toLocaleString(undefined,{maximumFractionDigits:d,minimumFractionDigits:d});
+const fmtPct=p=>{if(p===0)return '0%';if(p>=10)return fmt(p,1)+'%';if(p>=0.01)return fmt(p,3)+'%';const d=Math.min(8,2-Math.floor(Math.log10(p)));return fmt(p,d)+'%'};
+
+/* ---------- point store ---------- */
+class Store{constructor(n=1<<16){this.n=0;this.lat=new Float32Array(n);this.lng=new Float32Array(n);this.yr=new Uint16Array(n);this.bad=new Uint8Array(n)}
+  grow(){const m=this.lat.length*2;for(const k of['lat','lng','yr','bad']){const a=new this[k].constructor(m);a.set(this[k]);this[k]=a}}
+  push(la,ln,y,b){if(this.n===this.lat.length)this.grow();const i=this.n++;this.lat[i]=la;this.lng[i]=ln;this.yr[i]=y;this.bad[i]=b;return i}
+  static from(o){const s=new Store(1);Object.assign(s,o);return s}
+  dump(){const n=this.n;return{n,lat:this.lat.slice(0,n),lng:this.lng.slice(0,n),yr:this.yr.slice(0,n),bad:this.bad.slice(0,n)}}}
+
+let S=new Store(), sample=true, scale=1, world=null, files=[];
+
+/* ---------- parsing (streaming regex scan, format-agnostic) ---------- */
+const NUM='(-?\\d+(?:\\.\\d+)?)';
+const RX=new RegExp([
+ '"latitudeE7"\\s*:\\s*(-?\\d+)\\s*,\\s*"longitudeE7"\\s*:\\s*(-?\\d+)(?:\\s*,\\s*"accuracy"\\s*:\\s*(\\d+))?', //1,2,3
+ '"latE7"\\s*:\\s*(-?\\d+)\\s*,\\s*"lngE7"\\s*:\\s*(-?\\d+)', //4,5
+ '"(?:latLng|LatLng|point|placeLocation|latlng)"\\s*:\\s*"\\s*'+NUM+'°\\s*,\\s*'+NUM+'°?\\s*"', //6,7
+ '"geo:'+NUM+','+NUM+'"', //8,9
+ '"(?:timestamp|startTime|endTime|time|startTimestamp|endTimestamp)"\\s*:\\s*"(\\d{4})-', //10
+ '"timestampMs"\\s*:\\s*"?(\\d{11,13})', //11
+ '"accuracyMeters"\\s*:\\s*(\\d+)' //12
+].join('|'),'g');
+const NOW_Y=new Date().getFullYear();
+
+function makeScanner(){
+  let year=0, pending=[], carry='', lastIdx=-1, count=0;
+  const addPt=(la,ln,acc)=>{
+    if(!(Math.abs(la)<=90&&Math.abs(ln)<=180)||(la===0&&ln===0))return;
+    const i=S.push(la,ln,year,acc>1000?1:0);lastIdx=i;count++;
+    if(!year)pending.push(i);
+  };
+  const setYear=y=>{if(y<1995||y>NOW_Y+1)return;year=y;if(pending.length){for(const i of pending)S.yr[i]=y;pending=[]}};
+  const scan=(text,final)=>{
+    const buf=carry+text, limit=final?Infinity:buf.length-400;
+    RX.lastIndex=0;let m,used=0;
+    while((m=RX.exec(buf))){
+      if(m.index>=limit)break;
+      used=RX.lastIndex;
+      if(m[1]!==undefined){let a=+m[1],b=+m[2];if(a>900000000)a-=4294967296;if(b>1800000000)b-=4294967296;addPt(a/1e7,b/1e7,m[3]!==undefined?+m[3]:0)}
+      else if(m[4]!==undefined)addPt(+m[4]/1e7,+m[5]/1e7,0);
+      else if(m[6]!==undefined)addPt(+m[6],+m[7],0);
+      else if(m[8]!==undefined)addPt(+m[8],+m[9],0);
+      else if(m[10]!==undefined)setYear(+m[10]);
+      else if(m[11]!==undefined){const ms=+m[11];setYear(new Date(ms<1e11?ms*1000:ms).getFullYear())}
+      else if(m[12]!==undefined&&lastIdx>=0&&+m[12]>1000)S.bad[lastIdx]=1;
+    }
+    carry=final?'':buf.slice(Math.max(used,limit));
+  };
+  return{scan,get count(){return count},finish(){scan('',true);for(const i of pending)S.yr[i]=0;pending=[]}};
+}
+
+const prog=(f,label)=>{$('prog').style.display='block';$('prog').firstChild.style.width=(f*100).toFixed(1)+'%';$('status').textContent=label};
+const tick=()=>new Promise(r=>setTimeout(r,0));
+
+async function scanFile(file,label){
+  const sc=makeScanner(), reader=file.stream().getReader(), dec=new TextDecoder();
+  let got=0,last=0;
+  for(;;){const {done,value}=await reader.read();if(done)break;
+    got+=value.length;sc.scan(dec.decode(value,{stream:true}),false);
+    if(performance.now()-last>120){last=performance.now();prog(got/file.size,`${label}: ${fmt(got/1048576,1)} of ${fmt(file.size/1048576,1)} MB · ${fmt(S.n)} points`);await tick()}}
+  sc.scan(dec.decode(),false);sc.finish();return sc.count;
+}
+async function scanZip(file){
+  prog(0,`Opening ${file.name}…`);await tick();
+  const zip=await JSZip.loadAsync(file);
+  const ents=Object.values(zip.files).filter(e=>!e.dir&&/\.json$/i.test(e.name)&&!/saved places|labelled places|settings|encrypted/i.test(e.name));
+  let total=0;
+  for(let k=0;k<ents.length;k++){const e=ents[k],sc=makeScanner();
+    await new Promise((res,rej)=>{let last=0;e.internalStream('string')
+      .on('data',(d,meta)=>{sc.scan(d,false);if(performance.now()-last>150){last=performance.now();prog((k+meta.percent/100)/ents.length,`${file.name} · ${e.name.split('/').pop()} (${k+1}/${ents.length}) · ${fmt(S.n)} points`)}})
+      .on('error',rej).on('end',res).resume()});
+    sc.finish();total+=sc.count;if(k%5===0)await tick();}
+  return total;
+}
+async function loadFiles(list){
+  list=[...list];if(!list.length)return;
+  if(sample){S=new Store();sample=false;files=[]}
+  try{
+    for(const f of list){
+      const n=/\.zip$/i.test(f.name)?await scanZip(f):await scanFile(f,f.name);
+      files.push({name:f.name,n});
+    }
+    $('prog').style.display='none';
+    const kept=files.reduce((a,f)=>a+f.n,0);
+    $('status').textContent=kept?`Read ${fmt(kept)} location points from ${files.length} file${files.length>1?'s':''}.`:'No location points found in those files. Check it is a Timeline / Location History export.';
+    save();recompute(true);
+  }catch(err){$('prog').style.display='none';$('status').textContent='Could not read that file: '+err.message}
+}
+for(const id of['file','file2'])$(id).addEventListener('change',e=>{loadFiles(e.target.files);e.target.value=''});
+const dz=$('drop');
+for(const t of['dragenter','dragover'])document.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')});
+for(const t of['dragleave','drop'])document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||e.target===dz)dz.classList.remove('over')});
+document.addEventListener('drop',e=>{dz.classList.remove('over');if(e.dataTransfer?.files?.length)loadFiles(e.dataTransfer.files)});
+
+/* ---------- persistence ---------- */
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('planet-explored',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function save(){try{const db=await idb();db.transaction('kv','readwrite').objectStore('kv').put({pts:S.dump(),files},'data')}catch(e){}}
+async function restore(){try{const db=await idb();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get('data');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}}
+$('clear').onclick=async()=>{try{const db=await idb();db.transaction('kv','readwrite').objectStore('kv').delete('data')}catch(e){}
+  makeSample();files=[];$('status').textContent='Your data was cleared from this browser.';recompute(true)};
+
+/* ---------- sample travels (synthetic, clearly marked) ---------- */
+function makeSample(){
+  S=new Store();sample=true;let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const walk=(la,ln,y,steps,spread)=>{for(let w=0;w<steps/40;w++){let a=la+(rnd()-.5)*spread,b=ln+(rnd()-.5)*spread*1.6;for(let k=0;k<40;k++){a+=(rnd()-.5)*.01;b+=(rnd()-.5)*.016;S.push(a,b,y,0)}}};
+  const road=(a,b,y)=>{for(let t=0;t<=1;t+=.002)S.push(a[0]+(b[0]-a[0])*t+(rnd()-.5)*.02,a[1]+(b[1]-a[1])*t+(rnd()-.5)*.02,y,0)};
+  const home=[53.48,-2.24];
+  for(let y=2013;y<=2026;y++)walk(home[0],home[1],y,1800,.35);
+  const trips=[[2013,51.51,-.12],[2014,48.86,2.35],[2015,41.39,2.17],[2016,40.71,-74.0],[2016,37.77,-122.42],[2017,35.68,139.69],[2018,55.95,-3.19],[2019,-33.87,151.21],[2019,-37.81,144.96],[2020,52.52,13.40],[2021,45.44,12.33],[2022,64.15,-21.94],[2023,13.75,100.5],[2024,-22.9,-43.2],[2025,43.65,-79.38],[2026,38.72,-9.14]];
+  for(const [y,a,b] of trips)walk(a,b,y,600,.2);
+  road(home,[51.51,-.12],2013);road([37.77,-122.42],[34.05,-118.24],2016);road([34.05,-118.24],[36.17,-115.14],2016);road([-33.87,151.21],[-37.81,144.96],2019);road([64.15,-21.94],[63.42,-19.0],2022);road([41.39,2.17],[40.42,-3.70],2015);
+}
+
+/* ---------- countries ---------- */
+function prepWorld(topo){
+  const fc=topojson.feature(topo,topo.objects.countries);
+  const C=fc.features.map((f,i)=>{
+    const polys=(f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates).map(rings=>{
+      let x0=180,x1=-180,y0=90,y1=-90;for(const [x,y] of rings[0]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return{rings,b:[x0,y0,x1,y1]}});
+    return{i,name:f.properties.name,f,polys,area:d3.geoArea(f)*R*R};
+  });
+  return{fc,C,borders:topojson.mesh(topo,topo.objects.countries,(a,b)=>a!==b),ant:C.find(c=>c.name==='Antarctica')};
+}
+function inRing(x,y,r){let ins=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,yi]=r[i],[xj,yj]=r[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)ins=!ins}return ins}
+function hit(x,y){if(y<-60&&world.ant)return world.ant;for(const c of world.C)for(const p of c.polys){const b=p.b;if(x<b[0]||x>b[2]||y<b[1]||y>b[3])continue;if(inRing(x,y,p.rings[0])){let h=false;for(let k=1;k<p.rings.length;k++)if(inRing(x,y,p.rings[k])){h=true;break}if(!h)return c}}return null}
+const ccache=new Map(), OFF=[[0,0],[.04,0],[-.04,0],[0,.06],[0,-.06],[.08,0],[-.08,0],[0,.12],[0,-.12],[.06,.08],[-.06,-.08],[.06,-.08],[-.06,.08]];
+function country(la,ln){
+  const k=Math.round(la*40)*100000+Math.round(ln*40);
+  if(ccache.has(k))return ccache.get(k);
+  let c=null;for(const [a,b] of OFF){c=hit(ln+b,la+a);if(c)break}
+  ccache.set(k,c);return c;
+}
+
+/* ---------- coverage ---------- */
+let cells=null, stats=null;
+function grid(s){const NR=Math.max(2,Math.round(2*R/s)),NC=Math.max(4,Math.round(Math.PI*NR));return{NR,NC,area:EARTH/(NR*NC)}}
+function recompute(refit){
+  const g=grid(scale), skip=$('acc').checked, M=new Map();
+  const {lat,lng,yr,bad,n}=S;
+  for(let i=0;i<n;i++){
+    if(skip&&bad[i])continue;
+    const r=Math.min(g.NR-1,Math.floor((Math.sin(lat[i]*Math.PI/180)+1)/2*g.NR)), c=Math.min(g.NC-1,Math.floor((lng[i]+180)/360*g.NC)), k=r*g.NC+c;
+    const j=M.get(k);if(j===undefined||(yr[i]&&(!yr[j]||yr[i]<yr[j])))M.set(k,i);
+  }
+  const per=new Map(), years=new Map();let land=0,firstY=9999,lastY=0;
+  const list=[];
+  for(const [k,i] of M){
+    const r=Math.floor(k/g.NC),c=k-r*g.NC;
+    const y=yr[i];if(y){if(y<firstY)firstY=y;if(y>lastY)lastY=y;years.set(y,(years.get(y)||0)+1)}
+    const co=world?country(lat[i],lng[i]):null;
+    if(co){land++;const p=per.get(co)||{n:0,y:9999};p.n++;if(y&&y<p.y)p.y=y;per.set(co,p)}
+    list.push(Math.asin(((r+.5)/g.NR)*2-1)*180/Math.PI,(c+.5)/g.NC*360-180,co?1:0);
+  }
+  let pts=0;for(let i=0;i<n;i++)if(!(skip&&bad[i]))pts++;
+  cells=new Float32Array(list);
+  stats={g,count:M.size,area:M.size*g.area,land:land*g.area,per,years,firstY,lastY,pts};
+  render();draw();
+  if(refit)fitTo(cells);
+}
+
+/* ---------- text output ---------- */
+function render(){
+  const s=stats,scaleTxt=scale<1?'100 m':scale+' km';
+  $('tag').style.display=sample?'':'none';$('clear').hidden=sample;
+  const pt=fmtPct(s.area/EARTH*100);$('pct').textContent=pt;$('pct').style.setProperty('--len',Math.max(6,pt.length));
+  const total=s.g.NR*s.g.NC;
+  $('sub').textContent=`Earth has ${fmtBig(total)} squares ${scaleTxt} across; you've stood in ${fmt(s.count)} of them.`;
+  const since=s.firstY<9999?String(s.firstY):'–';
+  const figs=[[fmtPct(s.land/LAND*100),'of all land'],[fmtBig(s.area)+' km²','explored'],[String(s.per.size),'countries & territories'],[since,'earliest fix found'],[fmtBig(s.pts),'GPS fixes used'],[fmtPct(s.land/Math.max(1,s.area)*100),'of your squares are on land']];
+  $('figs').innerHTML=figs.map(([b,l])=>`<div><b>${esc(b)}</b><span>${esc(l)}</span></div>`).join('');
+  for(const b of document.querySelectorAll('.seg button'))b.setAttribute('aria-pressed',String(+b.dataset.s===scale));
+  // years
+  const ys=[...s.years.keys()].sort((a,b)=>a-b);let cum=0;const mx=Math.max(1,...s.years.values());
+  $('yh').textContent=ys.length?`New ground each year since ${ys[0]}`:'New ground each year';
+  $('years').innerHTML=ys.length?ys.map(y=>{const v=s.years.get(y);cum+=v;return`<div class="row"><span>${y}</span><div class="bar"><i class="m" style="width:${(v/mx*100).toFixed(2)}%"></i></div><span class="v">${esc(fmtBig(v*s.g.area))} km² · ${esc(fmtPct(cum*s.g.area/EARTH*100))}</span></div>`}).join(''):'<p class="note">No dates found in this data.</p>';
+  // countries
+  const cs=[...s.per].map(([c,p])=>({c,n:p.n,y:p.y,pc:Math.min(100,p.n*s.g.area/c.area*100)})).sort((a,b)=>b.n-a.n);
+  const top=Math.max(...cs.map(x=>x.pc),1e-9);
+  $('ch').textContent=cs.length?`${cs.length} countries & territories`:'Countries';
+  $('countries').innerHTML=cs.map(x=>`<div class="row c" tabindex="0" role="button" data-i="${x.c.i}"><span>${esc(x.c.name)}</span><div class="bar"><i style="width:${Math.max(1,x.pc/top*100).toFixed(2)}%"></i></div><span class="v">${esc(fmtPct(x.pc))}${x.y<9999?' · '+x.y:''}</span></div>`).join('')||'<p class="note">Country borders are still loading.</p>';
+}
+const fmtBig=n=>n>=1e9?fmt(n/1e9,1)+' bn':n>=1e6?fmt(n/1e6,1)+' m':n>=1e4?fmt(Math.round(n)):fmt(n,n<10?1:0);
+$('countries').addEventListener('click',e=>{const r=e.target.closest('.row.c');if(r)flyTo(world.C[+r.dataset.i].f)});
+$('countries').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const r=e.target.closest('.row.c');if(r){e.preventDefault();flyTo(world.C[+r.dataset.i].f)}}});
+for(const b of document.querySelectorAll('.seg button'))b.onclick=()=>{scale=+b.dataset.s;try{localStorage.setItem('pe-scale',scale)}catch(e){}recompute(false)};
+$('acc').onchange=()=>recompute(false);
+
+/* ---------- map ---------- */
+const cv=$('map'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1,col={};
+const proj=d3.geoEqualEarth(),path=d3.geoPath(proj,ctx),grat=d3.geoGraticule10();let base={k:1,x:0,y:0},T=d3.zoomIdentity;
+function colors(){const sp=document.querySelectorAll('#swatch span');[col.sea,col.land,col.been,col.ink,col.brown,col.mag,col.line]=[...sp].map(e=>getComputedStyle(e).color)}
+function size(){const r=cv.getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;
+  const lw=W>700?$('legend').getBoundingClientRect().right-r.left+12:8;proj.fitExtent([[lw,8],[W-64,H-8]],{type:'Sphere'});base={k:proj.scale(),x:proj.translate()[0],y:proj.translate()[1]};apply();draw()}
+function apply(){proj.scale(base.k*T.k).translate([base.x*T.k+T.x,base.y*T.k+T.y])}
+let raf=0;function draw(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;paint()})}
+function paint(){
+  if(!W)return;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  ctx.beginPath();path({type:'Sphere'});ctx.fillStyle=col.sea;ctx.fill();
+  ctx.beginPath();path(grat);ctx.strokeStyle=col.line;ctx.globalAlpha=.6;ctx.lineWidth=.6;ctx.stroke();ctx.globalAlpha=1;
+  if(world){
+    ctx.beginPath();path(world.fc);ctx.fillStyle=col.land;ctx.fill();
+    if(stats&&stats.per.size){ctx.beginPath();for(const c of stats.per.keys())path(c.f);ctx.fillStyle=col.been;ctx.fill()}
+    ctx.beginPath();path(world.fc);ctx.strokeStyle=col.brown;ctx.lineWidth=.8;ctx.stroke();
+    ctx.beginPath();path(world.borders);ctx.lineWidth=.5;ctx.globalAlpha=.7;ctx.stroke();ctx.globalAlpha=1;
+  }
+  if(cells){
+    const k=proj.scale(), cellPx=(scale/R)*k*.9, sz=Math.max(2.2,cellPx), h=sz/2;
+    ctx.fillStyle=col.mag;
+    for(let i=0;i<cells.length;i+=3){const p=proj([cells[i+1],cells[i]]);if(!p)continue;const [x,y]=p;if(x<-sz||y<-sz||x>W+sz||y>H+sz)continue;ctx.fillRect(x-h,y-h,sz,sz)}
+  }
+  ctx.beginPath();path({type:'Sphere'});ctx.strokeStyle=col.brown;ctx.lineWidth=1.2;ctx.stroke();
+}
+const zoom=d3.zoom().scaleExtent([1,6000]).on('zoom',e=>{T=e.transform;apply();draw()});
+const sel=d3.select(cv).call(zoom);
+function zoomToBounds(b,dur=750){
+  const [[x0,y0],[x1,y1]]=b;const w=Math.max(4,x1-x0),h=Math.max(4,y1-y0);
+  const k=Math.min(6000,Math.max(1,.85/Math.max(w/W,h/H)));
+  const t=d3.zoomIdentity.translate(W/2,H/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2);
+  sel.transition().duration(matchMedia('(prefers-reduced-motion: reduce)').matches?0:dur).call(zoom.transform,t);
+}
+const baseProj=()=>d3.geoEqualEarth().scale(base.k).translate([base.x,base.y]);
+function flyTo(f){const bp=d3.geoPath(baseProj());zoomToBounds(bp.bounds(f));$('stage').scrollIntoView({behavior:'smooth',block:'start'})}
+function fitTo(c){if(!c||!c.length){sel.call(zoom.transform,d3.zoomIdentity);return}
+  const bp=baseProj();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<c.length;i+=3){const p=bp([c[i+1],c[i]]);if(!p)continue;if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1]}
+  if(x1-x0>W*.5)sel.call(zoom.transform,d3.zoomIdentity);else zoomToBounds([[x0-20,y0-20],[x1+20,y1+20]],0)}
+$('zin').onclick=()=>sel.transition().duration(300).call(zoom.scaleBy,2);
+$('zout').onclick=()=>sel.transition().duration(300).call(zoom.scaleBy,.5);
+$('zreset').onclick=()=>sel.transition().duration(500).call(zoom.transform,d3.zoomIdentity);
+const ro=new ResizeObserver(size);ro.observe(cv);
+const themeObs=new MutationObserver(()=>{colors();draw()});themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{colors();draw()});
+
+/* ---------- boot ---------- */
+(async()=>{
+  colors();
+  try{const v=+localStorage.getItem('pe-scale');if([.1,1,10,100].includes(v))scale=v}catch(e){}
+  const saved=await restore();
+  if(saved&&saved.pts&&saved.pts.n){S=Store.from(saved.pts);sample=false;files=saved.files||[];$('status').textContent=`Showing your saved history: ${fmt(S.n)} points from ${files.map(f=>f.name).join(', ')}.`}
+  else makeSample();
+  recompute(!sample);
+  try{const r=await fetch('countries-50m.json');world=prepWorld(await r.json());recompute(!sample)}
+  catch(e){$('status').textContent='Country borders could not load; planet totals still work.'}
+})();
+}
+</script>
+</body>
+</html>
